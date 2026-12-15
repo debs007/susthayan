@@ -10,10 +10,13 @@ use App\Models\Order;
 use App\Models\User;
 use App\Services\Inventory\StockService;
 use App\Services\Orders\OrderFulfillmentService;
+use App\Support\DateRange;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class OrderController extends Controller
 {
@@ -24,9 +27,7 @@ class OrderController extends Controller
 
     public function index(Request $request): View
     {
-        $orders = Order::where('franchise_id', $request->user()->franchise_id)
-            ->whereNotIn('status', ['pending_payment'])
-            ->when($request->filled('status'), fn ($q) => $q->where('status', $request->string('status')))
+        $orders = $this->ordersQuery($request)
             ->with(['items.product', 'deliveryAssignments', 'labTestBookings.labTest', 'labTestBookings.labCenter', 'appointmentBooking.doctor', 'appointmentBooking.hospital'])
             ->latest()
             ->paginate(20)
@@ -44,6 +45,60 @@ class OrderController extends Controller
         ]);
 
         return view('franchise.orders.index', compact('orders', 'deliveryAgents', 'nextStatuses'));
+    }
+
+    /** CSV of this store's orders, with the list's filters applied - opens directly in Excel. */
+    public function export(Request $request): StreamedResponse
+    {
+        $filename = 'orders-'.now()->format('Y-m-d-His').'.csv';
+
+        return response()->streamDownload(function () use ($request) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF"); // UTF-8 BOM so Excel shows the rupee sign and names correctly
+
+            fputcsv($out, ['Order #', 'Placed on', 'Customer', 'Mobile', 'Type', 'Fulfillment', 'Status', 'Items', 'Subtotal', 'Discount', 'Tax', 'Delivery charge', 'Total', 'Delivered on']);
+
+            $this->ordersQuery($request)
+                ->with('user:id,name,mobile')
+                ->withSum('items', 'quantity')
+                ->latest()
+                ->lazy(500)
+                ->each(fn (Order $order) => fputcsv($out, [
+                    $order->id,
+                    $order->created_at?->format('Y-m-d H:i'),
+                    $order->user?->name ?? $order->walk_in_customer_name,
+                    $order->user?->mobile ?? $order->walk_in_customer_phone,
+                    str_replace('_', ' ', $order->order_type),
+                    $order->fulfillment_type?->value,
+                    str_replace('_', ' ', $order->status->value),
+                    (int) $order->items_sum_quantity,
+                    $order->subtotal_amount,
+                    $order->discount_amount,
+                    $order->tax_amount,
+                    $order->delivery_charge,
+                    $order->total_amount,
+                    $order->delivered_at?->format('Y-m-d H:i'),
+                ]));
+
+            fclose($out);
+        }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    private function ordersQuery(Request $request): Builder
+    {
+        $query = Order::where('franchise_id', $request->user()->franchise_id)
+            ->whereNotIn('status', ['pending_payment'])
+            ->when($request->filled('status'), fn ($q) => $q->where('status', $request->string('status')))
+            ->when($request->filled('search'), function ($query) use ($request) {
+                $search = (string) $request->string('search');
+                $term = '%'.$search.'%';
+                $query->where(fn ($q) => $q->where('id', preg_replace('/^#?(HP-)?/i', '', $search))
+                    ->orWhere('walk_in_customer_name', 'like', $term)
+                    ->orWhere('walk_in_customer_phone', 'like', $term)
+                    ->orWhereHas('user', fn ($u) => $u->where('name', 'like', $term)->orWhere('mobile', 'like', $term)));
+            });
+
+        return DateRange::apply($query, $request, 'orders.created_at');
     }
 
     public function show(Request $request, Order $order): View

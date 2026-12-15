@@ -84,7 +84,7 @@
                     <div class="flex items-center justify-between border-b border-border py-2 text-sm last:border-0 last:pb-0">
                         <div>
                             <p>{{ $item->product?->name ?? "Product #{$item->product_id}" }}</p>
-                            <p class="text-xs text-ink-muted">Qty {{ $item->quantity }} &bull; Have {{ $item->available_quantity }}</p>
+                            <p class="text-xs text-ink-muted">Qty {{ $item->quantity }} &bull; Have {{ $item->available_quantity >= \App\Services\Inventory\StockService::UNLIMITED ? 'unlimited' : $item->available_quantity }}</p>
                         </div>
                         <div class="flex items-center gap-3">
                             <span class="whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium {{ $item->available_quantity >= $item->quantity ? 'bg-success-50 text-success-600' : 'bg-danger-50 text-danger-600' }}">

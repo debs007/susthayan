@@ -4,6 +4,7 @@ namespace App\Livewire\Storefront;
 
 use App\Models\Cart;
 use App\Models\CartItem;
+use App\Models\Product;
 use Livewire\Component;
 
 class AddToCart extends Component
@@ -36,6 +37,10 @@ class AddToCart extends Component
 
         $this->added = true;
         $this->dispatch('cart-updated'); // tells Header to re-check the cart count
+        // Browser-only - the layout's toast pops up with the product name.
+        // (A separate event, not a payload on cart-updated: the cart page
+        // fires that one for quantity changes too, which aren't "added".)
+        $this->dispatch('added-to-cart', name: Product::whereKey($this->productId)->value('name'));
     }
 
     public function render()

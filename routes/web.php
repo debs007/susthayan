@@ -10,6 +10,10 @@ use App\Http\Controllers\Web\Admin\CustomerController;
 use App\Http\Controllers\Web\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Web\Admin\NotificationController as AdminNotificationController;
 use App\Http\Controllers\Web\Admin\OrderController as AdminOrderController;
+use App\Http\Controllers\Web\Admin\AnalyticsController as AdminAnalyticsController;
+use App\Http\Controllers\Web\Admin\HeadOfficePosController;
+use App\Http\Controllers\Web\Admin\HeadOfficePurchaseOrderController;
+use App\Http\Controllers\Web\Admin\HeadOfficeStockController;
 use App\Http\Controllers\Web\Admin\PrescriptionController as AdminPrescriptionController;
 use App\Livewire\Admin\CreateOrderFromPrescription;
 use App\Http\Controllers\Web\Admin\DepartmentController;
@@ -103,6 +107,7 @@ Route::middleware('auth:web')->group(function () {
             Route::get('/dashboard', [FranchiseDashboardController::class, 'index'])->name('dashboard');
 
             Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
+            Route::get('/orders-export', [OrderController::class, 'export'])->name('orders.export');
             Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
             Route::patch('/orders/{order}/status', [OrderController::class, 'updateStatus'])->name('orders.status');
             Route::post('/orders/{order}/assign-delivery', [OrderController::class, 'assignDelivery'])->name('orders.assign-delivery');
@@ -128,24 +133,31 @@ Route::middleware('auth:web')->group(function () {
             // Franchise Staff can see orders/POS/inventory but shouldn't
             // be the one clearing a prescription, same separation the API
             // already enforces on this same action.
+            // Everyone in the store can see its prescriptions and turn an
+            // approved one into an order; only a Pharmacist approves or
+            // rejects them.
+            Route::get('/prescriptions', [PrescriptionController::class, 'index'])->name('prescriptions.index');
             Route::middleware('role:Pharmacist')->group(function () {
-                Route::get('/prescriptions', [PrescriptionController::class, 'index'])->name('prescriptions.index');
                 Route::patch('/prescriptions/{prescription}/verify', [PrescriptionController::class, 'verify'])->name('prescriptions.verify');
             });
             Route::get('/prescriptions/{prescription}/file', [PrescriptionController::class, 'show'])->name('prescriptions.file');
+            Route::get('/prescriptions/{prescription}/create-order', CreateOrderFromPrescription::class)->name('prescriptions.create-order');
 
-            Route::get('/purchase-orders', [PurchaseOrderController::class, 'index'])->name('purchase-orders.index');
-            Route::get('/purchase-orders/create', [PurchaseOrderController::class, 'create'])->name('purchase-orders.create');
-            Route::post('/purchase-orders', [PurchaseOrderController::class, 'store'])->name('purchase-orders.store');
-            Route::get('/purchase-orders/{purchaseOrder}', [PurchaseOrderController::class, 'show'])->name('purchase-orders.show');
-            // Owner-only approval, same separation of duties as the API.
-            Route::middleware('role:Franchise Owner')->group(function () {
-                Route::post('/purchase-orders/{purchaseOrder}/approve', [PurchaseOrderController::class, 'approve'])->name('purchase-orders.approve');
-                Route::post('/purchase-orders/{purchaseOrder}/reject', [PurchaseOrderController::class, 'reject'])->name('purchase-orders.reject');
+            // Not for super franchises - always stocked, never restock.
+            Route::middleware(\App\Http\Middleware\EnsureRaisesPurchaseOrders::class)->group(function () {
+                Route::get('/purchase-orders', [PurchaseOrderController::class, 'index'])->name('purchase-orders.index');
+                Route::get('/purchase-orders/create', [PurchaseOrderController::class, 'create'])->name('purchase-orders.create');
+                Route::post('/purchase-orders', [PurchaseOrderController::class, 'store'])->name('purchase-orders.store');
+                Route::get('/purchase-orders/{purchaseOrder}', [PurchaseOrderController::class, 'show'])->name('purchase-orders.show');
+                // Owner-only approval, same separation of duties as the API.
+                Route::middleware('role:Franchise Owner')->group(function () {
+                    Route::post('/purchase-orders/{purchaseOrder}/approve', [PurchaseOrderController::class, 'approve'])->name('purchase-orders.approve');
+                    Route::post('/purchase-orders/{purchaseOrder}/reject', [PurchaseOrderController::class, 'reject'])->name('purchase-orders.reject');
+                });
+                Route::post('/purchase-orders/{purchaseOrder}/receive-goods', [PurchaseOrderController::class, 'receiveGoods'])->name('purchase-orders.receive-goods');
+                Route::post('/purchase-orders/{purchaseOrder}/capture-invoice', [PurchaseOrderController::class, 'captureInvoice'])->name('purchase-orders.capture-invoice');
+                Route::post('/purchase-orders/{purchaseOrder}/invoices/{invoice}/payments', [PurchaseOrderController::class, 'recordPayment'])->name('purchase-orders.record-payment');
             });
-            Route::post('/purchase-orders/{purchaseOrder}/receive-goods', [PurchaseOrderController::class, 'receiveGoods'])->name('purchase-orders.receive-goods');
-            Route::post('/purchase-orders/{purchaseOrder}/capture-invoice', [PurchaseOrderController::class, 'captureInvoice'])->name('purchase-orders.capture-invoice');
-            Route::post('/purchase-orders/{purchaseOrder}/invoices/{invoice}/payments', [PurchaseOrderController::class, 'recordPayment'])->name('purchase-orders.record-payment');
 
             Route::get('/settlements', [FranchiseSettlementController::class, 'index'])->name('settlements.index');
         });
@@ -275,15 +287,51 @@ Route::middleware('auth:web')->group(function () {
             Route::get('/customers/{customer}', [CustomerController::class, 'show'])->name('customers.show');
 
             Route::get('/orders', [AdminOrderController::class, 'index'])->name('orders.index');
+            Route::get('/orders-export', [AdminOrderController::class, 'export'])->name('orders.export');
             Route::get('/orders/{order}', [AdminOrderController::class, 'show'])->name('orders.show');
             Route::post('/orders/{order}/assign', [AdminOrderController::class, 'assign'])->name('orders.assign');
             Route::get('/orders/{order}/availability', [AdminOrderController::class, 'availability'])->name('orders.availability');
             Route::post('/orders/{order}/status', [AdminOrderController::class, 'updateStatus'])->name('orders.status');
             Route::get('/orders/{order}/invoice', [AdminOrderController::class, 'downloadInvoice'])->name('orders.invoice');
 
+            // The admin's walk-in counter - sells as the head office,
+            // straight from the catalogue. Selling is a Super Admin job.
+            Route::middleware('role:Super Admin')->group(function () {
+                Route::get('/pos', [HeadOfficePosController::class, 'index'])->name('pos.index');
+                Route::post('/pos', [HeadOfficePosController::class, 'store'])->name('pos.store');
+            });
+
+            // Sales & marketing analytics across head office and every franchise.
+            Route::get('/analytics', [AdminAnalyticsController::class, 'index'])->name('analytics.index');
+            Route::get('/analytics/sheet', [AdminAnalyticsController::class, 'sheet'])->name('analytics.sheet');
+            Route::get('/analytics/export/{section}', [AdminAnalyticsController::class, 'export'])->name('analytics.export');
+
+            // Head office: the admin's own stock, bought from super
+            // suppliers. Same purchase-order flow as a franchise's.
+            Route::prefix('head-office')->name('head-office.')->group(function () {
+                Route::get('/stock', [HeadOfficeStockController::class, 'index'])->name('stock');
+                Route::get('/purchase-orders', [HeadOfficePurchaseOrderController::class, 'index'])->name('purchase-orders.index');
+                Route::get('/purchase-orders/create', [HeadOfficePurchaseOrderController::class, 'create'])->name('purchase-orders.create');
+                Route::post('/purchase-orders', [HeadOfficePurchaseOrderController::class, 'store'])->name('purchase-orders.store');
+                Route::get('/purchase-orders/{purchaseOrder}', [HeadOfficePurchaseOrderController::class, 'show'])->name('purchase-orders.show');
+                Route::middleware('role:Super Admin')->group(function () {
+                    Route::post('/purchase-orders/{purchaseOrder}/approve', [HeadOfficePurchaseOrderController::class, 'approve'])->name('purchase-orders.approve');
+                    Route::post('/purchase-orders/{purchaseOrder}/reject', [HeadOfficePurchaseOrderController::class, 'reject'])->name('purchase-orders.reject');
+                });
+                Route::post('/purchase-orders/{purchaseOrder}/receive-goods', [HeadOfficePurchaseOrderController::class, 'receiveGoods'])->name('purchase-orders.receive-goods');
+                Route::post('/purchase-orders/{purchaseOrder}/capture-invoice', [HeadOfficePurchaseOrderController::class, 'captureInvoice'])->name('purchase-orders.capture-invoice');
+                Route::post('/purchase-orders/{purchaseOrder}/invoices/{invoice}/payments', [HeadOfficePurchaseOrderController::class, 'recordPayment'])->name('purchase-orders.record-payment');
+            });
+
             Route::get('/prescriptions', [AdminPrescriptionController::class, 'index'])->name('prescriptions.index');
             Route::get('/prescriptions/{prescription}/file', [AdminPrescriptionController::class, 'show'])->name('prescriptions.show');
-            Route::get('/prescriptions/{prescription}/create-order', CreateOrderFromPrescription::class)->name('prescriptions.create-order');
+            // Reviewing, taking over and fulfilling prescriptions is a
+            // Super Admin job, not an Accountant one.
+            Route::middleware('role:Super Admin')->group(function () {
+                Route::patch('/prescriptions/{prescription}/verify', [AdminPrescriptionController::class, 'verify'])->name('prescriptions.verify');
+                Route::post('/prescriptions/{prescription}/move-to-admin', [AdminPrescriptionController::class, 'moveToAdmin'])->name('prescriptions.move-to-admin');
+                Route::get('/prescriptions/{prescription}/create-order', CreateOrderFromPrescription::class)->name('prescriptions.create-order');
+            });
 
             Route::get('/appointment-bookings', [AdminAppointmentBookingController::class, 'index'])->name('appointment-bookings.index');
 

@@ -2,10 +2,13 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Http\Requests\Admin\Concerns\ValidatesServicePincodes;
 use Illuminate\Foundation\Http\FormRequest;
 
 class CreateFranchiseRequest extends FormRequest
 {
+    use ValidatesServicePincodes;
+
     public function authorize(): bool
     {
         return true;
@@ -14,7 +17,10 @@ class CreateFranchiseRequest extends FormRequest
     public function rules(): array
     {
         return [
+            ...$this->servicePincodeRules(null),
             'name' => ['required', 'string', 'max:255'],
+            // The head office is created once by migration, never from a form.
+            'type' => ['sometimes', 'in:standard,super'],
             'gstin' => ['nullable', 'string', 'max:15'],
             'drug_license_number' => ['nullable', 'string', 'max:100'],
             'address' => ['nullable', 'string'],

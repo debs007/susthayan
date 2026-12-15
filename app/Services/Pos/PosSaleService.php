@@ -33,6 +33,9 @@ class PosSaleService
     ) {}
 
     /**
+     * $franchiseId is the selling store - the staff member's own franchise
+     * by default; the admin's counter sells as the head office.
+     *
      * @param  array<int, array{product_id: int, quantity: int}>  $items
      */
     public function sell(
@@ -43,12 +46,13 @@ class PosSaleService
         ?string $walkInName,
         ?string $walkInPhone,
         ?string $prescriptionNote,
+        ?int $franchiseId = null,
     ): Order {
         if (empty($items)) {
             throw new RuntimeException('A sale needs at least one item.');
         }
 
-        $franchiseId = $staff->franchise_id;
+        $franchiseId ??= $staff->franchise_id;
 
         return DB::transaction(function () use (
             $staff, $items, $paymentMode, $customerId, $walkInName, $walkInPhone, $prescriptionNote, $franchiseId
@@ -135,10 +139,16 @@ class PosSaleService
                 throw new RuntimeException("Product #{$item['product_id']} doesn't exist.");
             }
 
-            $available = $this->stock->available($franchiseId, $product->id);
+            // Only a standard franchise sells strictly from its shelves. A
+            // super franchise is always stocked, and the head office sells
+            // straight from the catalogue - its stock is taken where it
+            // has any (StockService::deductFefo) but never blocks a sale.
+            if ($this->stock->isStockLimited($franchiseId)) {
+                $available = $this->stock->available($franchiseId, $product->id);
 
-            if ($available < $item['quantity']) {
-                throw new InsufficientStockException($product->id, $item['quantity'], $available);
+                if ($available < $item['quantity']) {
+                    throw new InsufficientStockException($product->id, $item['quantity'], $available);
+                }
             }
 
             $price = $product->priceFor($franchiseId);
@@ -174,7 +184,9 @@ class PosSaleService
      */
     private function guardPrescriptionRequirement(User $staff, ?string $prescriptionNote): void
     {
-        if (! $staff->hasRole('Pharmacist')) {
+        // A Super Admin at the head office counter takes the same
+        // responsibility as a pharmacist - the note is still required.
+        if (! $staff->hasAnyRole(['Pharmacist', 'Super Admin'])) {
             throw new RuntimeException(
                 'This sale includes a prescription medicine - only a pharmacist can process it.'
             );

@@ -1,14 +1,54 @@
+<?php
+    // Shared by the franchise counter and the admin's head office counter.
+    $posRoutes ??= 'franchise.pos.';
+    $catalogueMode ??= false;
+    $isAdminCounter = $posRoutes === 'admin.pos.';
+?>
 <?php if (isset($component)) { $__componentOriginal5863877a5171c196453bfa0bd807e410 = $component; } ?>
 <?php if (isset($attributes)) { $__attributesOriginal5863877a5171c196453bfa0bd807e410 = $attributes; } ?>
-<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.layouts.app','data' => ['title' => 'POS']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
+<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.layouts.app','data' => ['title' => $isAdminCounter ? 'POS / Walk-in sale' : 'POS']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
 <?php $component->withName('layouts.app'); ?>
 <?php if ($component->shouldRender()): ?>
 <?php $__env->startComponent($component->resolveView(), $component->data()); ?>
 <?php if (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag): ?>
 <?php $attributes = $attributes->except(\Illuminate\View\AnonymousComponent::ignoredParameterNames()); ?>
 <?php endif; ?>
-<?php $component->withAttributes(['title' => 'POS']); ?>
+<?php $component->withAttributes(['title' => \Illuminate\View\Compilers\BladeCompiler::sanitizeComponentAttribute($isAdminCounter ? 'POS / Walk-in sale' : 'POS')]); ?>
 <?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::processComponentKey($component); ?>
+
+    <?php if(\Livewire\Mechanisms\ExtendBlade\ExtendBlade::isRenderingLivewireComponent()): ?><!--[if BLOCK]><![endif]--><?php endif; ?><?php if($isAdminCounter): ?>
+        <?php if (isset($component)) { $__componentOriginal669931dbfcf84c8dcb10beae4ba4d943 = $component; } ?>
+<?php if (isset($attributes)) { $__attributesOriginal669931dbfcf84c8dcb10beae4ba4d943 = $attributes; } ?>
+<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.portal.page-header','data' => ['title' => 'Walk-in sale','highlight' => 'Walk-in','subtitle' => 'Sell any catalogue product at the counter - no stock needed. The sale is recorded as a head office POS order and invoiced straight away.']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
+<?php $component->withName('portal.page-header'); ?>
+<?php if ($component->shouldRender()): ?>
+<?php $__env->startComponent($component->resolveView(), $component->data()); ?>
+<?php if (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag): ?>
+<?php $attributes = $attributes->except(\Illuminate\View\AnonymousComponent::ignoredParameterNames()); ?>
+<?php endif; ?>
+<?php $component->withAttributes(['title' => 'Walk-in sale','highlight' => 'Walk-in','subtitle' => 'Sell any catalogue product at the counter - no stock needed. The sale is recorded as a head office POS order and invoiced straight away.']); ?>
+<?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::processComponentKey($component); ?>
+
+<?php echo $__env->renderComponent(); ?>
+<?php endif; ?>
+<?php if (isset($__attributesOriginal669931dbfcf84c8dcb10beae4ba4d943)): ?>
+<?php $attributes = $__attributesOriginal669931dbfcf84c8dcb10beae4ba4d943; ?>
+<?php unset($__attributesOriginal669931dbfcf84c8dcb10beae4ba4d943); ?>
+<?php endif; ?>
+<?php if (isset($__componentOriginal669931dbfcf84c8dcb10beae4ba4d943)): ?>
+<?php $component = $__componentOriginal669931dbfcf84c8dcb10beae4ba4d943; ?>
+<?php unset($__componentOriginal669931dbfcf84c8dcb10beae4ba4d943); ?>
+<?php endif; ?>
+    <?php endif; ?><?php if(\Livewire\Mechanisms\ExtendBlade\ExtendBlade::isRenderingLivewireComponent()): ?><!--[if ENDBLOCK]><![endif]--><?php endif; ?>
+
+    <?php if(\Livewire\Mechanisms\ExtendBlade\ExtendBlade::isRenderingLivewireComponent()): ?><!--[if BLOCK]><![endif]--><?php endif; ?><?php if(session('success')): ?>
+        <div class="mb-6 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-success-200 bg-success-50 px-4 py-2.5 text-sm text-success-600">
+            <span><?php echo e(session('success')); ?></span>
+            <?php if(\Livewire\Mechanisms\ExtendBlade\ExtendBlade::isRenderingLivewireComponent()): ?><!--[if BLOCK]><![endif]--><?php endif; ?><?php if(session('sale_order_id')): ?>
+                <a href="<?php echo e(route($isAdminCounter ? 'admin.orders.show' : 'franchise.orders.show', session('sale_order_id'))); ?>" class="font-semibold underline">View order &amp; invoice &rarr;</a>
+            <?php endif; ?><?php if(\Livewire\Mechanisms\ExtendBlade\ExtendBlade::isRenderingLivewireComponent()): ?><!--[if ENDBLOCK]><![endif]--><?php endif; ?>
+        </div>
+    <?php endif; ?><?php if(\Livewire\Mechanisms\ExtendBlade\ExtendBlade::isRenderingLivewireComponent()): ?><!--[if ENDBLOCK]><![endif]--><?php endif; ?>
 
     <?php if(\Livewire\Mechanisms\ExtendBlade\ExtendBlade::isRenderingLivewireComponent()): ?><!--[if BLOCK]><![endif]--><?php endif; ?><?php $__errorArgs = ['sale'];
 $__bag = $errors->getBag($__errorArgs[1] ?? 'default');
@@ -45,7 +85,13 @@ unset($__errorArgs, $__bag); ?><?php if(\Livewire\Mechanisms\ExtendBlade\ExtendB
                         :class="{ 'opacity-40 cursor-not-allowed': product.available <= 0 }"
                     >
                         <p class="text-sm font-medium" x-text="product.name"></p>
-                        <p class="mt-1 font-code text-xs text-ink-muted">₹<span x-text="product.price"></span> · <span x-text="product.available"></span> in stock</p>
+                        <p class="mt-1 font-code text-xs text-ink-muted">₹<span x-text="product.price"></span>
+                            <?php if(\Livewire\Mechanisms\ExtendBlade\ExtendBlade::isRenderingLivewireComponent()): ?><!--[if BLOCK]><![endif]--><?php endif; ?><?php if($catalogueMode): ?>
+                                · from catalogue
+                            <?php else: ?>
+                                · <span x-text="product.available >= <?php echo e(\App\Services\Inventory\StockService::UNLIMITED); ?> ? 'Always' : product.available"></span> in stock
+                            <?php endif; ?><?php if(\Livewire\Mechanisms\ExtendBlade\ExtendBlade::isRenderingLivewireComponent()): ?><!--[if ENDBLOCK]><![endif]--><?php endif; ?>
+                        </p>
                         <span x-show="product.prescription_required" class="mt-1.5 inline-block rounded-full bg-honey-50 px-1.5 py-0.5 text-[10px] font-medium uppercase text-honey-600">Rx</span>
                     </button>
                 </template>
@@ -58,7 +104,7 @@ unset($__errorArgs, $__bag); ?><?php if(\Livewire\Mechanisms\ExtendBlade\ExtendB
 
         
         <div>
-            <form method="POST" action="<?php echo e(route('franchise.pos.store')); ?>" class="space-y-4 rounded-xl border border-border bg-canvas-raised p-5">
+            <form method="POST" action="<?php echo e(route($posRoutes.'store')); ?>" class="space-y-4 rounded-xl border border-border bg-canvas-raised p-5">
                 <?php echo csrf_field(); ?>
 
                 <h2 class="font-display font-semibold">Current sale</h2>
@@ -119,7 +165,7 @@ unset($__errorArgs, $__bag); ?><?php if(\Livewire\Mechanisms\ExtendBlade\ExtendB
                 <div x-show="hasPrescriptionItem" x-cloak class="rounded-lg border border-honey-500/30 bg-honey-50 p-3">
                     <p class="mb-2 text-xs font-medium text-honey-600">
                         This sale includes a prescription medicine
-                        <template x-if="!isPharmacist"><span> - only a pharmacist can complete it.</span></template>
+                        <template x-if="!isPharmacist"><span> - only a <?php echo e($isAdminCounter ? 'Super Admin' : 'pharmacist'); ?> can complete it.</span></template>
                     </p>
                     <input
                         type="text" name="prescription_note"

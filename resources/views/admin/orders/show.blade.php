@@ -11,7 +11,7 @@
         </div>
         <div class="text-right">
             <p class="font-display text-lg font-semibold">₹{{ number_format($order->total_amount, 2) }}</p>
-            <p class="text-xs text-ink-muted">{{ ucfirst(str_replace('_', ' ', $order->status->value)) }}</p>
+            <x-portal.status-badge :status="$order->status" class="mt-1" />
             @if ($order->invoice)
                 <a href="{{ route('admin.orders.invoice', $order) }}" class="mt-2 inline-block text-xs font-medium text-primary-500 hover:underline">Download invoice</a>
             @endif
@@ -29,7 +29,7 @@
         <h2 class="mb-3 font-display font-semibold">Order status</h2>
         <form method="POST" action="{{ route('admin.orders.status', $order) }}" class="flex items-center gap-2">
             @csrf
-            <select name="new_status" class="flex-1 rounded-lg border border-border bg-canvas px-3 py-2 text-sm">
+            <select name="new_status" class="flex-1 rounded-lg border border-border px-3 py-2 text-sm">
                 @foreach (['pending_payment', 'confirmed', 'preparing', 'ready_for_dispatch', 'out_for_delivery', 'delivered', 'picked_up', 'cancelled', 'refunded'] as $status)
                     <option value="{{ $status }}" @selected($order->status->value === $status)>{{ ucfirst(str_replace('_', ' ', $status)) }}</option>
                 @endforeach
@@ -125,15 +125,12 @@
 
             <div class="rounded-xl border border-border bg-canvas-raised p-5">
                 <h2 class="mb-3 font-display font-semibold">Franchise</h2>
-                @if ($order->franchise)
-                    <p class="text-sm">{{ $order->franchise->name }}</p>
-                @elseif ($order->order_type === 'product')
-                    <p class="mb-3 text-sm font-medium text-warning-600">Awaiting assignment</p>
-                    @if (session('error'))
-                        <p class="mb-3 text-xs text-danger-600">{{ session('error') }}</p>
-                    @endif
+                @if ($order->order_type !== 'product')
+                    {{-- lab_test / appointment / wallet_topup - each has its own fulfillment entity chosen at booking time (a lab center, a hospital), not a franchise --}}
+                    <p class="text-sm text-ink-muted">Not applicable for this order type.</p>
+                @else
                     <div x-data="{
-                        showModal: false, loading: false, items: [],
+                        showModal: false, loading: false, items: [], changing: false,
                         selectedName: '',
                         async checkAvailability() {
                             const select = this.$refs.franchiseSelect;
@@ -148,48 +145,88 @@
                             this.loading = false;
                         }
                     }">
-                        <form method="POST" action="{{ route('admin.orders.assign', $order) }}" x-ref="assignForm" class="flex items-center gap-2">
+                        @if ($order->franchise)
+                            <div class="flex items-start justify-between gap-3">
+                                <div>
+                                    <p class="font-medium">{{ $order->franchise->name }}</p>
+                                    @if ($pincodeFranchise && (int) $pincodeFranchise->id === (int) $order->franchise_id)
+                                        <span class="badge badge-lime mt-1.5">Serves pincode {{ $order->address?->pincode }}</span>
+                                    @elseif ($order->address?->pincode)
+                                        <span class="badge badge-sage mt-1.5">Assigned manually</span>
+                                    @endif
+                                </div>
+                                @if ($canReassign)
+                                    <button type="button" @click="changing = !changing" class="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-primary-700" x-text="changing ? 'Cancel' : 'Change'">Change</button>
+                                @endif
+                            </div>
+                            @unless ($canReassign)
+                                <p class="mt-2 text-xs text-ink-muted">Can't be moved now - the order is already past preparation.</p>
+                            @endunless
+                        @else
+                            <p class="mb-1 text-sm font-medium text-warning-600">Awaiting assignment</p>
+                            <p class="mb-3 text-xs text-ink-muted">
+                                @if ($pincodeFranchise)
+                                    <span class="font-medium text-ink">{{ $pincodeFranchise->name }}</span> serves pincode {{ $order->address?->pincode }} - preselected below.
+                                @elseif ($order->address?->pincode)
+                                    No franchise serves pincode {{ $order->address->pincode }} yet. Pick one manually, or add the pincode to a franchise so future orders auto-assign.
+                                @else
+                                    No delivery address on this order - pick a franchise manually.
+                                @endif
+                            </p>
+                        @endif
+
+                        <form
+                            method="POST"
+                            action="{{ route('admin.orders.assign', $order) }}"
+                            x-ref="assignForm"
+                            class="mt-3 flex items-center gap-2"
+                            @if ($order->franchise) x-show="changing" x-transition style="display: none" @endif
+                        >
                             @csrf
-                            <select x-ref="franchiseSelect" name="franchise_id" required class="flex-1 rounded-lg border border-border bg-canvas px-3 py-2 text-sm">
+                            <select x-ref="franchiseSelect" name="franchise_id" required class="min-w-0 flex-1 rounded-lg border border-border px-3 py-2 text-sm">
                                 <option value="">Choose a franchise&hellip;</option>
                                 @foreach ($franchises as $franchise)
-                                    <option value="{{ $franchise->id }}">{{ $franchise->name }}</option>
+                                    @continue((int) $franchise->id === (int) $order->franchise_id)
+                                    <option value="{{ $franchise->id }}" @selected(! $order->franchise && (int) $pincodeFranchise?->id === (int) $franchise->id)>{{ $franchise->name }}</option>
                                 @endforeach
                             </select>
-                            <button type="button" @click="checkAvailability()" class="rounded-lg bg-primary-500 px-3 py-2 text-sm font-medium text-white hover:bg-primary-600">Assign</button>
+                            <button type="button" @click="checkAvailability()" class="rounded-lg bg-primary-500 px-3 py-2 text-sm font-medium text-white hover:bg-primary-600">{{ $order->franchise ? 'Move' : 'Assign' }}</button>
                         </form>
 
-                        <div x-show="showModal" x-cloak style="display: none" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" @keydown.escape.window="showModal = false">
-                            <div class="w-full max-w-md rounded-xl bg-canvas-raised p-5" @click.outside="showModal = false">
-                                <h3 class="font-display font-semibold">Assign to <span x-text="selectedName"></span></h3>
-                                <p class="mt-1 text-xs text-ink-muted">The order can still be assigned even if some items are short - the franchise can raise a supply order for what's missing.</p>
+                        <div x-show="showModal" x-cloak style="display: none" class="fixed inset-0 z-50 flex items-center justify-center bg-forest-950/40 p-4 backdrop-blur-sm" @keydown.escape.window="showModal = false">
+                            <div class="glass glass-pop w-full max-w-md rounded-2xl border p-5" @click.outside="showModal = false">
+                                <h3 class="font-display font-semibold">{{ $order->franchise ? 'Move to' : 'Assign to' }} <span class="hl" x-text="selectedName"></span></h3>
+                                <p class="mt-1 text-xs text-ink-muted">
+                                    @if ($order->franchise)
+                                        Stock reserved at {{ $order->franchise->name }} is released, then reserved at the new franchise.
+                                    @endif
+                                    The order can still be assigned even if some items are short - the franchise can raise a supply order for what's missing.
+                                </p>
 
-                                <div x-show="loading" class="py-6 text-center text-sm text-ink-muted">Checking availability&hellip;</div>
+                                <div x-show="loading" class="mt-4 space-y-2">
+                                    <div class="shimmer h-11 rounded-lg"></div>
+                                    <div class="shimmer h-11 rounded-lg"></div>
+                                </div>
 
-                                <div x-show="!loading" class="mt-3 max-h-64 space-y-2 overflow-y-auto">
+                                <div x-show="!loading" class="list-rise mt-3 max-h-64 space-y-2 overflow-y-auto">
                                     <template x-for="item in items" :key="item.product_id">
-                                        <div class="flex items-center justify-between rounded-lg border border-border px-3 py-2 text-sm">
+                                        <div class="flex items-center justify-between rounded-lg border border-border bg-white/60 px-3 py-2 text-sm">
                                             <div>
                                                 <p x-text="item.product_name"></p>
-                                                <p class="text-xs text-ink-muted" x-text="'Needs ' + item.quantity_needed + ' \u00b7 Has ' + item.quantity_available"></p>
+                                                <p class="text-xs text-ink-muted" x-text="'Needs ' + item.quantity_needed + ' \u00b7 ' + (item.unlimited ? 'Always in stock' : 'Has ' + item.quantity_available)"></p>
                                             </div>
-                                            <span class="whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium"
-                                                  :class="item.is_available ? 'bg-success-50 text-success-600' : 'bg-danger-50 text-danger-600'"
-                                                  x-text="item.is_available ? 'Available' : 'Short'"></span>
+                                            <span class="badge" :class="item.is_available ? 'badge-emerald' : 'badge-red'" x-text="item.is_available ? 'Available' : 'Short'"></span>
                                         </div>
                                     </template>
                                 </div>
 
                                 <div class="mt-5 flex justify-end gap-2">
-                                    <button type="button" @click="showModal = false" class="rounded-lg border border-border px-3 py-2 text-sm font-medium hover:bg-canvas">Cancel</button>
-                                    <button type="button" @click="$refs.assignForm.submit()" class="rounded-lg bg-primary-500 px-3 py-2 text-sm font-medium text-white hover:bg-primary-600">Confirm Assignment</button>
+                                    <button type="button" @click="showModal = false" class="rounded-lg border border-border px-3 py-2 text-sm font-medium">Cancel</button>
+                                    <button type="button" @click="$refs.assignForm.submit()" class="rounded-lg bg-primary-500 px-3 py-2 text-sm font-medium text-white hover:bg-primary-600">{{ $order->franchise ? 'Confirm move' : 'Confirm assignment' }}</button>
                                 </div>
                             </div>
                         </div>
                     </div>
-                @else
-                    {{-- lab_test / appointment / wallet_topup - each has its own fulfillment entity chosen at booking time (a lab center, a hospital), not a franchise --}}
-                    <p class="text-sm text-ink-muted">Not applicable for this order type.</p>
                 @endif
             </div>
 

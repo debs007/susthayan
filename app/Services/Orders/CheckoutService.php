@@ -22,6 +22,7 @@ class CheckoutService
     public function __construct(
         private readonly PaymentConfirmationService $paymentConfirmation,
         private readonly InvoiceService $invoices,
+        private readonly FranchiseAssignmentService $franchiseAssignment,
     ) {}
 
     /**
@@ -173,6 +174,11 @@ class CheckoutService
      * already-approved prescription, not a customer checking out - so
      * unlike placeOrder() above, there's no PAYMENT_ENABLED check to
      * make here; this flow was never going to touch a gateway either way.
+     *
+     * $franchiseId is who fulfils it: the franchise that made it (its
+     * prescription was routed there by pincode), or the head office when
+     * the admin made it. Stock is reserved there. Null keeps the old
+     * behaviour - assigned by delivery pincode, or left for the admin.
      */
     public function placeOrderFromPrescription(
         User $user,
@@ -180,12 +186,13 @@ class CheckoutService
         array $items,
         string $fulfillmentType,
         ?int $addressId,
+        ?int $franchiseId = null,
     ): Order {
         if ($items === []) {
             throw new RuntimeException('At least one item is required.');
         }
 
-        return DB::transaction(function () use ($user, $prescription, $items, $fulfillmentType, $addressId) {
+        return DB::transaction(function () use ($user, $prescription, $items, $fulfillmentType, $addressId, $franchiseId) {
             $order = Order::create([
                 'user_id' => $user->id,
                 'franchise_id' => null,
@@ -241,6 +248,15 @@ class CheckoutService
             ]);
 
             $this->paymentConfirmation->markSuccessful($payment);
+
+            // Confirming may already have auto-assigned it by pincode -
+            // that's normally the same store. If not (or nobody), hand it
+            // to the store that actually made it; assign() moves any
+            // reservation across and reserves at the new store.
+            if ($franchiseId !== null && (int) $order->fresh()->franchise_id !== $franchiseId) {
+                $this->franchiseAssignment->assign($order->fresh(), $franchiseId);
+            }
+
             $this->invoices->generateFor($order->fresh());
 
             return $order->fresh(['items.product']);

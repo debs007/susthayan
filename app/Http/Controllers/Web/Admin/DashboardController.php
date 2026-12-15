@@ -10,6 +10,9 @@ use App\Models\GoodsReceipt;
 use App\Models\Inventory;
 use App\Models\Order;
 use App\Models\Prescription;
+use App\Services\Reporting\RevenueSeries;
+use App\Support\DateRange;
+use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
@@ -25,7 +28,7 @@ class DashboardController extends Controller
 
     private const int ACTIVITY_FEED_SIZE = 8;
 
-    public function index(): View
+    public function index(Request $request, RevenueSeries $revenue): View
     {
         $today = today();
 
@@ -60,7 +63,7 @@ class DashboardController extends Controller
         $recentActivity = $this->recentActivityFeed();
 
         return view('admin.dashboard', [
-            'activeFranchiseCount' => Franchise::where('status', 'active')->count(),
+            'activeFranchiseCount' => Franchise::operational()->where('status', 'active')->count(),
             'todaysRevenue' => $todaysRevenue,
             'revenueChangePercent' => $revenueChangePercent,
             'todaysOrderCount' => $todaysOrders->count(),
@@ -69,7 +72,40 @@ class DashboardController extends Controller
             'recentOrders' => $recentOrders,
             'hourlyOrders' => $hourlyOrders,
             'recentActivity' => $recentActivity,
+            'unassignedCount' => Order::where('status', 'confirmed')->where('order_type', 'product')->whereNull('franchise_id')->count(),
+            ...$this->revenuePanel($request, $revenue, null),
         ]);
+    }
+
+    /**
+     * The three revenue views for the dashboard panel. Custom comes from
+     * ?rev_from/&rev_to (capped at 36 months so a stray date can't build
+     * a 400-bar chart); the 6-month and last-month views are always ready
+     * so switching to them needs no reload.
+     */
+    private function revenuePanel(Request $request, RevenueSeries $revenue, ?int $franchiseId): array
+    {
+        [$from, $to] = DateRange::fromRequest($request, 'rev_');
+        $custom = null;
+
+        if ($from || $to) {
+            $to ??= today();
+            $from ??= $to->copy()->subDays(29);
+            if ($from->lt($to->copy()->subMonthsNoOverflow(36))) {
+                $from = $to->copy()->subMonthsNoOverflow(36)->startOfMonth();
+            }
+            $custom = $revenue->build($from, $to, $franchiseId);
+        }
+
+        $requested = $request->query('revenue');
+        $active = in_array($requested, ['six', 'last', 'custom'], true) ? $requested : ($custom ? 'custom' : 'six');
+
+        return [
+            'revenueSix' => $revenue->lastSixMonths($franchiseId),
+            'revenueLast' => $revenue->lastMonth($franchiseId),
+            'revenueCustom' => $custom,
+            'revenueTab' => $active,
+        ];
     }
 
     private function deliverySuccessRate(): ?float

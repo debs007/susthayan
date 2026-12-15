@@ -4,11 +4,15 @@
         <p class="text-sm text-ink-muted">Every registered app customer - tap a row for their full profile, order history, and health data.</p>
     </div>
 
-    <form method="GET" class="mb-5 flex gap-3">
-        <input type="text" name="search" value="{{ request('search') }}" placeholder="Search by name or mobile number" class="w-full max-w-sm rounded-lg border border-border px-3 py-2 text-sm">
+    <form method="GET" class="glass mb-5 flex flex-wrap items-end gap-3 rounded-xl border p-4">
+        <div class="w-full max-w-sm">
+            <label class="mb-1 block text-xs font-medium text-ink-muted">Search</label>
+            <input type="text" name="search" value="{{ request('search') }}" placeholder="Name or mobile number" class="w-full rounded-lg border border-border px-3 py-2 text-sm">
+        </div>
+        <x-portal.date-range label="Joined between" />
         <button type="submit" class="rounded-lg bg-primary-500 px-4 py-2 text-sm font-medium text-white hover:bg-primary-600">Search</button>
-        @if (request('search'))
-            <a href="{{ route('admin.customers.index') }}" class="rounded-lg border border-border px-4 py-2 text-sm text-ink-muted hover:bg-canvas">Clear</a>
+        @if (request()->hasAny(['search', 'from', 'to']))
+            <a href="{{ route('admin.customers.index') }}" class="rounded-lg border border-border px-4 py-2 text-sm text-ink-muted">Clear</a>
         @endif
     </form>
 

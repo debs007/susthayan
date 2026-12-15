@@ -9,13 +9,13 @@
     <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body class="h-full font-body text-[15px]">
+<body class="portal h-full font-body text-[15px]">
     <div class="min-h-full grid lg:grid-cols-2">
         {{-- Form side --}}
         <div class="flex flex-col justify-center px-6 py-12 sm:px-12 lg:px-20">
-            <div class="mx-auto w-full max-w-sm">
+            <div class="glass mx-auto w-full max-w-md rounded-2xl border p-8 sm:p-10" style="animation: portal-rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;">
                 <div class="flex items-center gap-2.5 mb-10">
-                    <span class="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-primary-500 text-white">
+                    <span class="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-lime-300 via-primary-400 to-primary-600 text-white shadow-lg shadow-primary-900/30">
                         <svg viewBox="0 0 24 24" fill="none" class="h-5 w-5" aria-hidden="true">
                             <path d="M12 3v18M3 12h18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
                         </svg>
@@ -31,7 +31,7 @@
              page - an abstract stand-in for the FEFO inventory board every
              franchise runs, since that idea is the actual core of this
              product, not a stock photo of pills. --}}
-        <div class="hidden lg:flex relative overflow-hidden bg-primary-700 text-white flex-col justify-between p-14">
+        <div class="sidebar-surface hidden lg:flex relative overflow-hidden text-white flex-col justify-between p-14">
             <div class="absolute inset-0 grid grid-cols-8 gap-2 p-8 opacity-40" aria-hidden="true">
                 @php
                     $pattern = [2,0,1,0,2,1,0,2,0,1,2,0,1,2,0,1,1,0,2,1,0,0,2,1,0,1,0,2,1,0,1,2,2,1,0,1,0,2,0,1,0,2,1,0,1,0,2,1];
@@ -43,8 +43,8 @@
             </div>
 
             <div class="relative">
-                <p class="font-display text-2xl font-medium leading-snug max-w-sm">
-                    Every batch tracked.<br>Every expiry respected.
+                <p class="font-display text-3xl font-semibold leading-snug max-w-sm">
+                    Every batch tracked.<br>Every expiry <span class="text-lime-300">respected.</span>
                 </p>
             </div>
 

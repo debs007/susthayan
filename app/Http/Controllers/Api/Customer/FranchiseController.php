@@ -18,7 +18,7 @@ class FranchiseController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $franchises = Franchise::where('status', 'active')
+        $franchises = Franchise::operational()->where('status', 'active')
             ->when($request->filled('city'), fn ($q) => $q->where('city', 'like', '%'.$request->string('city').'%'))
             ->when($request->filled('pincode'), fn ($q) => $q->where('pincode', $request->string('pincode')))
             ->orderBy('name')

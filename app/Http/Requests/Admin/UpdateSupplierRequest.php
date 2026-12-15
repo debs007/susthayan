@@ -25,6 +25,7 @@ class UpdateSupplierRequest extends FormRequest
             'phone' => ['sometimes', 'nullable', 'string', 'max:15'],
             'email' => ['sometimes', 'nullable', 'email', 'max:255'],
             'is_active' => ['sometimes', 'boolean'],
+            'is_super' => ['sometimes', 'boolean'],
         ];
     }
 }

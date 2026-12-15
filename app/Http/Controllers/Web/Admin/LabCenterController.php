@@ -21,7 +21,7 @@ class LabCenterController extends Controller
 
     public function create(): View
     {
-        $franchises = Franchise::where('status', 'active')->orderBy('name')->get(['id', 'name']);
+        $franchises = Franchise::operational()->where('status', 'active')->orderBy('name')->get(['id', 'name']);
         $tests = LabTest::with('category')->where('is_active', true)->orderBy('name')->get();
 
         return view('admin.lab-centers.create', compact('franchises', 'tests'));
@@ -42,7 +42,7 @@ class LabCenterController extends Controller
 
     public function edit(LabCenter $labCenter): View
     {
-        $franchises = Franchise::where('status', 'active')->orderBy('name')->get(['id', 'name']);
+        $franchises = Franchise::operational()->where('status', 'active')->orderBy('name')->get(['id', 'name']);
         $tests = LabTest::with('category')->where('is_active', true)->orderBy('name')->get();
         $labCenter->load('tests');
 

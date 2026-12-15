@@ -80,7 +80,7 @@ class SettlementService
      */
     public function generateForAllActiveFranchises(string $periodStart, string $periodEnd): Collection
     {
-        return Franchise::where('status', 'active')->get()->map(function (Franchise $franchise) use ($periodStart, $periodEnd) {
+        return Franchise::operational()->where('status', 'active')->get()->map(function (Franchise $franchise) use ($periodStart, $periodEnd) {
             try {
                 return [
                     'franchise_id' => $franchise->id,

@@ -36,6 +36,14 @@ class EnsureFranchiseAccess
                 continue;
             }
 
+            // A prescription's franchise_id is only set once a customer
+            // requests an order; ones attached at checkout belong to
+            // whichever store fulfils that order. Its controller checks
+            // both (Prescription::scopeHandledByFranchise) instead.
+            if ($parameter instanceof \App\Models\Prescription) {
+                continue;
+            }
+
             if (! array_key_exists('franchise_id', $parameter->getAttributes())) {
                 continue;
             }

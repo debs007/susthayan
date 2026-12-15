@@ -11,6 +11,32 @@
         <div class="mb-6 rounded-lg border border-danger-500/30 bg-danger-50 px-4 py-2.5 text-sm text-danger-600">{{ $message }}</div>
     @enderror
 
+    <form method="GET" class="glass mb-6 flex flex-wrap items-end gap-3 rounded-xl border p-4">
+        <x-portal.date-range label="Settlement period" />
+        <div>
+            <label class="mb-1 block text-xs font-medium text-ink-muted">Franchise</label>
+            <select name="franchise_id" class="rounded-lg border border-border px-3 py-2 text-sm">
+                <option value="">All</option>
+                @foreach ($franchises as $franchise)
+                    <option value="{{ $franchise->id }}" @selected((string) request('franchise_id') === (string) $franchise->id)>{{ $franchise->name }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div>
+            <label class="mb-1 block text-xs font-medium text-ink-muted">Status</label>
+            <select name="status" class="rounded-lg border border-border px-3 py-2 text-sm">
+                <option value="">All</option>
+                @foreach (['draft', 'generated', 'paid'] as $status)
+                    <option value="{{ $status }}" @selected(request('status') === $status)>{{ ucfirst($status) }}</option>
+                @endforeach
+            </select>
+        </div>
+        <button type="submit" class="rounded-lg bg-primary-500 px-4 py-2 text-sm font-medium text-white hover:bg-primary-600">Filter</button>
+        @if (request()->hasAny(['franchise_id', 'status', 'from', 'to']))
+            <a href="{{ route('admin.settlements.index') }}" class="mb-2 text-sm text-ink-muted hover:text-ink">Clear</a>
+        @endif
+    </form>
+
     <div class="grid gap-6 lg:grid-cols-3">
         <div class="lg:col-span-2">
             <div class="rounded-xl border border-border bg-canvas-raised">
@@ -33,9 +59,7 @@
                                 </td>
                                 <td class="px-5 py-3 text-right font-code text-xs font-semibold">₹{{ number_format($settlement->net_payable, 2) }}</td>
                                 <td class="px-5 py-3">
-                                    <span class="rounded-full px-2 py-0.5 text-xs font-medium {{ $settlement->status->value === 'paid' ? 'bg-success-50 text-success-600' : 'bg-honey-50 text-honey-600' }}">
-                                        {{ ucfirst($settlement->status->value) }}
-                                    </span>
+                                    <x-portal.status-badge :status="$settlement->status" />
                                 </td>
                                 <td class="px-5 py-3 text-right">
                                     @if ($settlement->status->value === 'generated')
@@ -50,7 +74,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="5" class="px-5 py-12 text-center text-ink-muted">No settlements generated yet.</td>
+                                <td colspan="5" class="px-5 py-12 text-center text-ink-muted">{{ request()->hasAny(['franchise_id', 'status', 'from', 'to']) ? 'No settlements match these filters.' : 'No settlements generated yet.' }}</td>
                             </tr>
                         @endforelse
                     </tbody>

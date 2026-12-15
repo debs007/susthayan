@@ -21,6 +21,7 @@
                 <tr class="text-left text-xs uppercase tracking-wide text-ink-muted">
                     <th class="px-5 py-3 font-medium">Franchise</th>
                     <th class="px-5 py-3 font-medium">City</th>
+                    <th class="px-5 py-3 font-medium">Delivery pincodes</th>
                     <th class="px-5 py-3 font-medium">Commission</th>
                     <th class="px-5 py-3 font-medium">Status</th>
                     <th class="px-5 py-3 font-medium">Bank details</th>
@@ -30,13 +31,30 @@
             <tbody class="divide-y divide-border">
                 @forelse ($franchises as $franchise)
                     <tr>
-                        <td class="px-5 py-3 font-medium">{{ $franchise->name }}</td>
+                        <td class="px-5 py-3 font-medium">
+                            {{ $franchise->name }}
+                            @if ($franchise->isSuper())
+                                <span class="badge badge-lime ml-1.5">Super</span>
+                            @endif
+                        </td>
                         <td class="px-5 py-3 text-ink-muted">{{ $franchise->city ?? '—' }}</td>
+                        <td class="px-5 py-3">
+                            @if ($franchise->service_pincodes_count > 0)
+                                <div class="flex max-w-xs flex-wrap gap-1">
+                                    @foreach ($franchise->servicePincodes->take(4) as $servicePincode)
+                                        <span class="rounded-md bg-primary-50 px-1.5 py-0.5 font-code text-[11px] font-medium text-primary-700 ring-1 ring-primary-100">{{ $servicePincode->pincode }}</span>
+                                    @endforeach
+                                    @if ($franchise->service_pincodes_count > 4)
+                                        <span class="badge badge-lime">+{{ $franchise->service_pincodes_count - 4 }} more</span>
+                                    @endif
+                                </div>
+                            @else
+                                <span class="badge badge-amber">None - no auto-assign</span>
+                            @endif
+                        </td>
                         <td class="px-5 py-3 font-code text-xs">{{ number_format($franchise->commission_percentage, 2) }}%</td>
                         <td class="px-5 py-3">
-                            <span class="rounded-full px-2 py-0.5 text-xs font-medium {{ $franchise->status === 'active' ? 'bg-success-50 text-success-600' : 'bg-danger-50 text-danger-600' }}">
-                                {{ ucfirst($franchise->status) }}
-                            </span>
+                            <span class="badge badge-dot {{ $franchise->status === 'active' ? 'badge-emerald' : 'badge-red' }}">{{ $franchise->status }}</span>
                         </td>
                         <td class="px-5 py-3">
                             @if ($franchise->bank_account_number)
@@ -51,7 +69,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="6" class="px-5 py-12 text-center text-ink-muted">
+                        <td colspan="7" class="px-5 py-12 text-center text-ink-muted">
                             No franchises yet.
                             <a href="{{ route('admin.franchises.create') }}" class="font-medium text-primary-500 hover:underline">Add the first one</a>.
                         </td>

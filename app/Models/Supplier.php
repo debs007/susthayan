@@ -14,11 +14,13 @@ class Supplier extends Model
 
     protected $fillable = [
         'name', 'gstin', 'address', 'bank_account_name', 'bank_account_number',
-        'bank_ifsc', 'credit_days', 'contact_person', 'phone', 'email', 'is_active',
+        'bank_ifsc', 'credit_days', 'contact_person', 'phone', 'email', 'is_active', 'is_super',
     ];
 
     protected $casts = [
         'is_active' => 'boolean',
+        // A real-life supplier the head office buys from - franchises can't raise POs to one.
+        'is_super' => 'boolean',
     ];
 
     public function getActivitylogOptions(): LogOptions

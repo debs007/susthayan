@@ -1,15 +1,22 @@
 <x-layouts.app title="Help & Support">
-    <div class="mb-6 flex items-center justify-between">
+    <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
             <h1 class="font-display text-lg font-semibold">Help &amp; Support</h1>
             <p class="text-sm text-ink-muted">Every customer query, in their own words.</p>
         </div>
-        <form method="GET" class="flex items-center gap-2">
-            <select name="status" onchange="this.form.submit()" class="rounded-lg border border-border px-3 py-2 text-sm">
-                <option value="">All</option>
-                <option value="open" @selected(request('status') === 'open')>Open</option>
-                <option value="resolved" @selected(request('status') === 'resolved')>Resolved</option>
-            </select>
+        <form method="GET" class="glass flex flex-wrap items-end gap-3 rounded-xl border p-3">
+            <x-portal.date-range label="Raised between" />
+            <div>
+                <label class="mb-1 block text-xs font-medium text-ink-muted">Status</label>
+                <select name="status" onchange="this.form.submit()" class="rounded-lg border border-border px-3 py-2 text-sm">
+                    <option value="">All</option>
+                    <option value="open" @selected(request('status') === 'open')>Open</option>
+                    <option value="resolved" @selected(request('status') === 'resolved')>Resolved</option>
+                </select>
+            </div>
+            @if (request()->hasAny(['status', 'from', 'to']))
+                <a href="{{ route('admin.support-queries.index') }}" class="mb-2 text-sm text-ink-muted hover:text-ink">Clear</a>
+            @endif
         </form>
     </div>
 

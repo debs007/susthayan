@@ -31,7 +31,12 @@
             <tbody class="divide-y divide-border">
                 @forelse ($suppliers as $supplier)
                     <tr>
-                        <td class="px-5 py-3 font-medium">{{ $supplier->name }}</td>
+                        <td class="px-5 py-3 font-medium">
+                            {{ $supplier->name }}
+                            @if ($supplier->is_super)
+                                <span class="badge badge-lime ml-1.5" title="Head office buys from this supplier">Super supplier</span>
+                            @endif
+                        </td>
                         <td class="px-5 py-3 text-ink-muted">{{ $supplier->contact_person ?? $supplier->phone ?? '—' }}</td>
                         <td class="px-5 py-3 font-code text-xs">{{ $supplier->credit_days ? "{$supplier->credit_days} days" : '—' }}</td>
                         <td class="px-5 py-3">

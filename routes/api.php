@@ -146,6 +146,7 @@ Route::prefix('customer')->middleware(['auth:sanctum', 'role:Customer'])->group(
 
     Route::post('/prescriptions', [PrescriptionController::class, 'store']);
     Route::get('/prescriptions', [PrescriptionController::class, 'index']);
+    Route::post('/prescriptions/{prescription}/request-order', [PrescriptionController::class, 'requestOrder']);
 
     Route::post('/orders', [OrderController::class, 'store']);
     Route::get('/orders', [OrderController::class, 'index']);

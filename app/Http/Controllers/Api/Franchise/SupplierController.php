@@ -12,6 +12,7 @@ class SupplierController extends Controller
 {
     public function index(): AnonymousResourceCollection
     {
-        return SupplierResource::collection(Supplier::where('is_active', true)->orderBy('name')->get());
+        // Super suppliers are the head office's own - franchises order from the regular ones.
+        return SupplierResource::collection(Supplier::where('is_active', true)->where('is_super', false)->orderBy('name')->get());
     }
 }

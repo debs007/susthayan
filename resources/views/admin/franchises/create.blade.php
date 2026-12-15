@@ -21,6 +21,11 @@
         </div>
 
         <div>
+            <h2 class="mb-5 border-b border-border pb-3 font-display font-semibold">Franchise type</h2>
+            <x-portal.franchise-type-picker />
+        </div>
+
+        <div>
             <h2 class="mb-5 border-b border-border pb-3 font-display font-semibold">Compliance</h2>
             <div class="grid grid-cols-2 gap-6">
                 <x-form.field name="gstin" label="GSTIN" hint="15 characters, e.g. 22AAAAA0000A1Z5" />
@@ -42,6 +47,11 @@
                     <x-form.field name="longitude" label="Longitude" type="number" step="0.0000001" />
                 </div>
             </div>
+        </div>
+
+        <div>
+            <h2 class="mb-5 border-b border-border pb-3 font-display font-semibold">Delivery area</h2>
+            <x-portal.pincode-input :pincodes="[]" />
         </div>
 
         <div>

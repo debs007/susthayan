@@ -1,7 +1,14 @@
 <div class="mx-auto max-w-3xl px-6 py-10">
-    <div class="flex items-center justify-between">
-        <h1 class="font-display text-2xl font-medium text-ink">Your Account</h1>
-        <button wire:click="logout" class="text-sm text-ink-soft hover:text-danger">Log out</button>
+    <div class="sf-glass relative flex items-center justify-between gap-4 overflow-hidden rounded-3xl border p-6">
+        <span class="pointer-events-none absolute -right-10 -top-16 h-44 w-44 rounded-full bg-[radial-gradient(closest-side,rgb(195_236_122/0.5),transparent)]" aria-hidden="true"></span>
+        <div class="relative flex items-center gap-4">
+            <span class="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-mint via-leaf-500 to-forest font-display text-2xl font-semibold text-white shadow-lg shadow-forest/25">{{ \Illuminate\Support\Str::of(auth('web')->user()?->name ?? $name)->substr(0, 1)->upper() }}</span>
+            <div>
+                <span class="sf-eyebrow">Your account</span>
+                <h1 class="mt-0.5 font-display text-2xl font-medium text-forest">Hi, {{ explode(' ', auth('web')->user()?->name ?? $name)[0] }}</h1>
+            </div>
+        </div>
+        <button wire:click="logout" class="relative rounded-full border border-line px-4 py-2 text-sm font-semibold text-ink-soft hover:border-danger hover:text-danger">Log out</button>
     </div>
 
     {{-- Profile --}}
@@ -25,7 +32,7 @@
             </div>
             <button type="submit" class="rounded-full bg-brand px-5 py-2 text-sm font-medium text-white hover:bg-brand-hover">Save changes</button>
             @if ($profileMessage)
-                <span class="ml-3 text-sm text-success">{{ $profileMessage }}</span>
+                <span class="sf-pop-in sf-chip sf-chip-green ml-3" wire:key="profile-msg-{{ md5($profileMessage) }}">{{ $profileMessage }}</span>
             @endif
         </form>
     </section>
@@ -34,14 +41,14 @@
     <section class="mt-6 rounded-2xl border border-line bg-surface p-5">
         <h2 class="font-display text-lg font-medium text-ink">Saved Addresses</h2>
 
-        <div class="mt-4 space-y-3">
+        <div class="sf-reveal mt-4 space-y-3">
             @forelse ($addresses as $address)
-                <div class="flex items-start justify-between rounded-xl border border-line p-4">
+                <div class="flex items-start justify-between rounded-xl border border-line p-4 {{ $address->is_default ? 'sf-selected' : '' }}" wire:key="address-{{ $address->id }}" wire:transition>
                     <div>
                         <p class="text-sm font-medium text-ink">
                             {{ $address->label ?? 'Address' }}
                             @if ($address->is_default)
-                                <span class="ml-2 rounded-full bg-mist px-2 py-0.5 text-[11px] font-medium text-forest">Default</span>
+                                <span class="sf-chip sf-chip-solid ml-2 !py-0.5 !text-[11px]">Default</span>
                             @endif
                         </p>
                         <p class="mt-1 text-xs text-ink-soft">{{ $address->line1 }}, {{ $address->line2 }}, {{ $address->city }}, {{ $address->state }} - {{ $address->pincode }}</p>
@@ -59,7 +66,7 @@
         </div>
 
         @if ($showAddAddress)
-            <form wire:submit="saveNewAddress" class="mt-4 space-y-3 rounded-xl border border-line p-4">
+            <form wire:submit="saveNewAddress" class="sf-pop-in mt-4 space-y-3 rounded-xl border border-line p-4">
                 <input wire:model="line1" type="text" placeholder="Address line 1" class="w-full rounded-lg border border-line px-3 py-2 text-sm outline-none focus:border-brand">
                 @error('line1') <p class="text-xs text-danger">{{ $message }}</p> @enderror
                 <input wire:model="line2" type="text" placeholder="Address line 2 (optional)" class="w-full rounded-lg border border-line px-3 py-2 text-sm outline-none focus:border-brand">
@@ -86,8 +93,18 @@
     </section>
 
     {{-- Quick links --}}
-    <section class="mt-6 grid grid-cols-2 gap-3">
-        <a href="{{ route('storefront.orders') }}" wire:navigate class="rounded-xl border border-line bg-surface p-4 text-center text-sm font-medium text-ink hover:border-brand">Your Orders</a>
-        <a href="{{ route('storefront.health-records') }}" wire:navigate class="rounded-xl border border-line bg-surface p-4 text-center text-sm font-medium text-ink hover:border-brand">Health Records</a>
+    <section class="sf-reveal mt-6 grid grid-cols-2 gap-3">
+        <a href="{{ route('storefront.orders') }}" wire:navigate class="group flex items-center gap-3 rounded-2xl border border-line bg-surface p-4 text-sm font-semibold text-ink hover:border-brand">
+            <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-lime to-leaf-500 text-white shadow-md transition-transform duration-500 group-hover:-rotate-6 group-hover:scale-110">
+                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none"><path d="M5 8h14l-1 12H6L5 8Zm4 0V6a3 3 0 0 1 6 0v2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            </span>
+            Your Orders
+        </a>
+        <a href="{{ route('storefront.health-records') }}" wire:navigate class="group flex items-center gap-3 rounded-2xl border border-line bg-surface p-4 text-sm font-semibold text-ink hover:border-brand">
+            <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-mint to-jade text-white shadow-md transition-transform duration-500 group-hover:-rotate-6 group-hover:scale-110">
+                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8l-5-5Zm0 0v5h5M9 13h6m-6 4h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            </span>
+            Health Records
+        </a>
     </section>
 </div>

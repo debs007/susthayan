@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Support\DateRange;
 use App\Http\Requests\Admin\GenerateSettlementRequest;
 use App\Models\Franchise;
 use App\Models\FranchiseSettlement;
@@ -18,7 +19,7 @@ class SettlementController extends Controller
 
     public function index(Request $request): View
     {
-        $settlements = FranchiseSettlement::query()
+        $settlements = DateRange::applyOverlap(FranchiseSettlement::query(), $request, 'period_start', 'period_end')
             ->when($request->filled('franchise_id'), fn ($q) => $q->where('franchise_id', $request->integer('franchise_id')))
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->string('status')))
             ->with('franchise')
@@ -26,7 +27,7 @@ class SettlementController extends Controller
             ->paginate(20)
             ->withQueryString();
 
-        $franchises = Franchise::where('status', 'active')->orderBy('name')->get(['id', 'name']);
+        $franchises = Franchise::operational()->where('status', 'active')->orderBy('name')->get(['id', 'name']);
 
         return view('admin.settlements.index', compact('settlements', 'franchises'));
     }

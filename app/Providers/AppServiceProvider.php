@@ -13,7 +13,9 @@ use App\Services\Sms\Msg91SmsProvider;
 use App\Services\Sms\SmsProviderInterface;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use App\View\Composers\PortalLayoutComposer;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -63,5 +65,10 @@ class AppServiceProvider extends ServiceProvider
 
             return Limit::perMinute(3)->by($key);
         });
+
+        // Singleton so the counts run once per request even though the
+        // layout renders once per page.
+        $this->app->singleton(PortalLayoutComposer::class);
+        View::composer(['components.layouts.app', 'franchise.orders.index', 'franchise.dashboard'], PortalLayoutComposer::class);
     }
 }

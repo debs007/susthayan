@@ -38,9 +38,12 @@
         </div>
 
         <div class="rounded-xl border border-border bg-canvas-raised">
-            <div class="border-b border-border px-5 py-4">
-                <h2 class="font-display font-semibold">Recent purchase orders</h2>
-                <p class="text-xs text-ink-muted">Created by franchises - admin has oversight, not creation, here.</p>
+            <div class="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
+                <div>
+                    <h2 class="font-display font-semibold">Recent purchase orders</h2>
+                    <p class="text-xs text-ink-muted">Created by franchises - admin has oversight, not creation, here.</p>
+                </div>
+                <a href="{{ route('admin.orders.index', ['tab' => 'franchise']) }}" class="whitespace-nowrap text-xs font-semibold text-primary-600 hover:text-primary-700">Search all by date →</a>
             </div>
             <table class="w-full text-sm">
                 <thead>

@@ -11,6 +11,19 @@ class Header extends Component
     public string $search = '';
 
     /**
+     * Route name of the page this header was rendered on, captured once at
+     * mount - later Livewire updates (e.g. the cart-count refresh) run on
+     * Livewire's own update route, where request()->routeIs() would no
+     * longer know which page the visitor is on.
+     */
+    public ?string $activeRoute = null;
+
+    public function mount(): void
+    {
+        $this->activeRoute = request()->route()?->getName();
+    }
+
+    /**
      * Re-evaluated on every render, not cached across requests - this
      * component holds no cart state itself, so there's nothing to keep
      * in sync except calling this again. The #[On] listener below just

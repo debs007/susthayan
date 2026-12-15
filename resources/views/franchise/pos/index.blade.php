@@ -1,4 +1,27 @@
-<x-layouts.app title="POS">
+@php
+    // Shared by the franchise counter and the admin's head office counter.
+    $posRoutes ??= 'franchise.pos.';
+    $catalogueMode ??= false;
+    $isAdminCounter = $posRoutes === 'admin.pos.';
+@endphp
+<x-layouts.app :title="$isAdminCounter ? 'POS / Walk-in sale' : 'POS'">
+    @if ($isAdminCounter)
+        <x-portal.page-header
+            title="Walk-in sale"
+            highlight="Walk-in"
+            subtitle="Sell any catalogue product at the counter - no stock needed. The sale is recorded as a head office POS order and invoiced straight away."
+        />
+    @endif
+
+    @if (session('success'))
+        <div class="mb-6 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-success-200 bg-success-50 px-4 py-2.5 text-sm text-success-600">
+            <span>{{ session('success') }}</span>
+            @if (session('sale_order_id'))
+                <a href="{{ route($isAdminCounter ? 'admin.orders.show' : 'franchise.orders.show', session('sale_order_id')) }}" class="font-semibold underline">View order &amp; invoice &rarr;</a>
+            @endif
+        </div>
+    @endif
+
     @error('sale')
         <div class="mb-6 rounded-lg border border-danger-500/30 bg-danger-50 px-4 py-2.5 text-sm text-danger-600">{{ $message }}</div>
     @enderror
@@ -27,7 +50,13 @@
                         :class="{ 'opacity-40 cursor-not-allowed': product.available <= 0 }"
                     >
                         <p class="text-sm font-medium" x-text="product.name"></p>
-                        <p class="mt-1 font-code text-xs text-ink-muted">₹<span x-text="product.price"></span> · <span x-text="product.available"></span> in stock</p>
+                        <p class="mt-1 font-code text-xs text-ink-muted">₹<span x-text="product.price"></span>
+                            @if ($catalogueMode)
+                                · from catalogue
+                            @else
+                                · <span x-text="product.available >= {{ \App\Services\Inventory\StockService::UNLIMITED }} ? 'Always' : product.available"></span> in stock
+                            @endif
+                        </p>
                         <span x-show="product.prescription_required" class="mt-1.5 inline-block rounded-full bg-honey-50 px-1.5 py-0.5 text-[10px] font-medium uppercase text-honey-600">Rx</span>
                     </button>
                 </template>
@@ -40,7 +69,7 @@
 
         {{-- Cart + checkout --}}
         <div>
-            <form method="POST" action="{{ route('franchise.pos.store') }}" class="space-y-4 rounded-xl border border-border bg-canvas-raised p-5">
+            <form method="POST" action="{{ route($posRoutes.'store') }}" class="space-y-4 rounded-xl border border-border bg-canvas-raised p-5">
                 @csrf
 
                 <h2 class="font-display font-semibold">Current sale</h2>
@@ -101,7 +130,7 @@
                 <div x-show="hasPrescriptionItem" x-cloak class="rounded-lg border border-honey-500/30 bg-honey-50 p-3">
                     <p class="mb-2 text-xs font-medium text-honey-600">
                         This sale includes a prescription medicine
-                        <template x-if="!isPharmacist"><span> - only a pharmacist can complete it.</span></template>
+                        <template x-if="!isPharmacist"><span> - only a {{ $isAdminCounter ? 'Super Admin' : 'pharmacist' }} can complete it.</span></template>
                     </p>
                     <input
                         type="text" name="prescription_note"

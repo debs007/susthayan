@@ -1,5 +1,30 @@
-<x-layouts.app title="Inventory">
-    <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
+@php
+    // Shared by the franchise portal and the admin's head office stock page.
+    $stockRoute ??= 'franchise.inventory.index';
+    $isHeadOffice ??= false;
+    $unlimited ??= false;
+@endphp
+<x-layouts.app :title="$isHeadOffice ? 'Head office stock' : 'Inventory'">
+    @if ($unlimited)
+        <div class="glass mb-6 flex items-start gap-4 rounded-xl border p-6">
+            <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-lime-300 to-primary-500 text-white shadow-lg">
+                <svg viewBox="0 0 24 24" fill="none" class="h-5 w-5"><path d="M21 8 12 3 3 8l9 5 9-5ZM3 8v8l9 5 9-5V8m-9 5v8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+            <div>
+                <p class="font-display text-lg font-semibold">Your shelves are <span class="hl">always full</span></p>
+                <p class="mt-1 text-sm text-ink-muted">This is a super franchise: every product in the catalogue is always in stock, so there are no batches to track and no purchase orders to raise. Orders and POS sales never run short.</p>
+            </div>
+        </div>
+    @endif
+
+    @if ($isHeadOffice)
+        <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+            <p class="text-sm text-ink-muted">Filled by <a href="{{ route('admin.head-office.purchase-orders.index') }}" class="font-semibold text-primary-600 hover:underline">head office purchase orders</a> to super suppliers. Head office orders are never blocked by this stock - shortages are only flagged.</p>
+            <a href="{{ route('admin.head-office.purchase-orders.create') }}" class="rounded-lg bg-primary-500 px-4 py-2 text-sm font-medium text-white hover:bg-primary-600">+ New purchase order</a>
+        </div>
+    @endif
+
+    <div class="mb-6 flex flex-wrap items-center justify-between gap-3" @if ($unlimited) style="display: none" @endif>
         <form method="GET" class="flex-1 max-w-sm">
             <input
                 type="text" name="q" value="{{ request('q') }}"
@@ -8,12 +33,12 @@
             >
         </form>
         <div class="flex gap-2 text-sm">
-            <a href="{{ route('franchise.inventory.index') }}" class="rounded-lg px-3 py-1.5 font-medium {{ ! request('filter') ? 'bg-primary-50 text-primary-600' : 'text-ink-muted hover:bg-canvas' }}">All batches</a>
-            <a href="{{ route('franchise.inventory.index', ['filter' => 'expiring']) }}" class="rounded-lg px-3 py-1.5 font-medium {{ request('filter') === 'expiring' ? 'bg-primary-50 text-primary-600' : 'text-ink-muted hover:bg-canvas' }}">Expiring soon</a>
+            <a href="{{ route($stockRoute) }}" class="rounded-lg px-3 py-1.5 font-medium {{ ! request('filter') ? 'bg-primary-50 text-primary-600' : 'text-ink-muted hover:bg-canvas' }}">All batches</a>
+            <a href="{{ route($stockRoute, ['filter' => 'expiring']) }}" class="rounded-lg px-3 py-1.5 font-medium {{ request('filter') === 'expiring' ? 'bg-primary-50 text-primary-600' : 'text-ink-muted hover:bg-canvas' }}">Expiring soon</a>
         </div>
     </div>
 
-    <div class="rounded-xl border border-border bg-canvas-raised">
+    <div class="rounded-xl border border-border bg-canvas-raised" @if ($unlimited) style="display: none" @endif>
         <table class="w-full text-sm">
             <thead>
                 <tr class="text-left text-xs uppercase tracking-wide text-ink-muted">
@@ -30,7 +55,7 @@
                 @forelse ($batches as $batch)
                     <tr class="freshness-{{ $batch->freshness }} border-l-4">
                         <td class="px-5 py-3">
-                            <a href="{{ route('franchise.products.image.edit', $batch->product) }}" class="block h-10 w-10 overflow-hidden rounded-lg border border-border bg-canvas">
+                            <a href="{{ $isHeadOffice ? route('admin.products.edit', $batch->product) : route('franchise.products.image.edit', $batch->product) }}" class="block h-10 w-10 overflow-hidden rounded-lg border border-border bg-canvas">
                                 @if ($batch->product->image_url)
                                     <img src="{{ $batch->product->image_url }}" alt="" class="h-full w-full object-contain">
                                 @else

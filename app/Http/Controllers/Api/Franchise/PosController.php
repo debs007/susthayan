@@ -11,6 +11,7 @@ use App\Models\Inventory;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\ProductPrice;
+use App\Services\Inventory\StockService;
 use App\Services\Pos\PosSaleService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -59,7 +60,9 @@ class PosController extends Controller
             $productPrices = $prices->get($product->id, collect());
             $product->resolved_price = $productPrices->firstWhere('franchise_id', $franchiseId)
                 ?? $productPrices->firstWhere('franchise_id', null);
-            $product->resolved_stock = (int) ($stock[$product->id] ?? 0);
+            $product->resolved_stock = app(StockService::class)->isUnlimited($franchiseId)
+                ? StockService::UNLIMITED
+                : (int) ($stock[$product->id] ?? 0);
         }
 
         return ProductResource::collection($products);

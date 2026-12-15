@@ -7,6 +7,7 @@ use App\Enums\PaymentStatus;
 use App\Events\NewOrderPlaced;
 use App\Events\OrderStatusUpdated;
 use App\Models\CustomerPayment;
+use App\Services\Orders\FranchiseAssignmentService;
 use App\Services\Wallet\WalletService;
 use Illuminate\Support\Facades\DB;
 
@@ -18,7 +19,10 @@ use Illuminate\Support\Facades\DB;
  */
 class PaymentConfirmationService
 {
-    public function __construct(private readonly WalletService $wallet) {}
+    public function __construct(
+        private readonly WalletService $wallet,
+        private readonly FranchiseAssignmentService $franchiseAssignment,
+    ) {}
 
     public function markSuccessful(CustomerPayment $payment, ?string $gatewayPaymentId = null, ?string $method = null): void
     {
@@ -35,14 +39,15 @@ class PaymentConfirmationService
 
             $order = $payment->order;
 
-            // Stock is deliberately NOT reserved here anymore. A product
-            // order has no franchise yet at this point - that's assigned
-            // afterward by an admin - so there's nothing to reserve stock
-            // against. reserveForOrder() now runs at the point a franchise
-            // is actually known (Admin\OrderController::assign()).
-            // Lab test / appointment / wallet-topup orders don't use
-            // order_items at all, so this was never relevant to them.
             $order->update(['status' => OrderStatus::Confirmed, 'confirmed_at' => now()]);
+
+            // A paid product order goes straight to the franchise serving
+            // its delivery pincode (stock is reserved there as part of
+            // that). No match leaves it unassigned for the admin, exactly
+            // as before. Lab test / appointment / wallet-topup orders are
+            // skipped inside autoAssign() - they never use a franchise
+            // picked this way.
+            $this->franchiseAssignment->autoAssign($order);
 
             // A wallet top-up is a real Order under the hood (same reason
             // lab test bookings and appointments are too) - this is the

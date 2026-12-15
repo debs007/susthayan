@@ -1,5 +1,10 @@
+@php
+    // Shared by the franchise portal and the admin's head office pages.
+    $poRoutes ??= 'franchise.purchase-orders.';
+    $isHeadOffice ??= false;
+@endphp
 <x-layouts.app title="PO #{{ $purchaseOrder->id }}">
-    <a href="{{ route('franchise.purchase-orders.index') }}" class="mb-6 inline-flex items-center gap-1.5 text-sm text-ink-muted hover:text-ink">
+    <a href="{{ route($poRoutes.'index') }}" class="mb-6 inline-flex items-center gap-1.5 text-sm text-ink-muted hover:text-ink">
         <svg viewBox="0 0 24 24" fill="none" class="h-4 w-4"><path d="M15 18l-6-6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         Back to purchase orders
     </a>
@@ -23,9 +28,7 @@
             <h2 class="font-display text-lg font-semibold">{{ $purchaseOrder->supplier->name }}</h2>
             <p class="text-sm text-ink-muted">Ordered {{ $purchaseOrder->po_date?->format('d M Y') }}</p>
         </div>
-        <span class="rounded-full bg-canvas px-3 py-1 text-sm font-medium capitalize text-ink-muted">
-            {{ str_replace('_', ' ', $purchaseOrder->status->value) }}
-        </span>
+        <x-portal.status-badge :status="$purchaseOrder->status" />
     </div>
 
     {{-- Line items --}}
@@ -56,11 +59,11 @@
         <div class="mb-6 rounded-xl border border-honey-500/30 bg-honey-50 p-5">
             <p class="mb-3 text-sm font-medium text-honey-600">Awaiting your approval</p>
             <div class="flex gap-3">
-                <form method="POST" action="{{ route('franchise.purchase-orders.approve', $purchaseOrder) }}">
+                <form method="POST" action="{{ route($poRoutes.'approve', $purchaseOrder) }}">
                     @csrf
                     <button type="submit" class="rounded-lg bg-success-500 px-4 py-2 text-sm font-medium text-white hover:bg-success-600">Approve</button>
                 </form>
-                <form method="POST" action="{{ route('franchise.purchase-orders.reject', $purchaseOrder) }}">
+                <form method="POST" action="{{ route($poRoutes.'reject', $purchaseOrder) }}">
                     @csrf
                     <button type="submit" class="rounded-lg border border-danger-500/30 px-4 py-2 text-sm font-medium text-danger-600 hover:bg-danger-50">Reject</button>
                 </form>
@@ -70,7 +73,7 @@
 
     {{-- GRN --}}
     @if ($purchaseOrder->status->value === 'approved')
-        <form method="POST" action="{{ route('franchise.purchase-orders.receive-goods', $purchaseOrder) }}" class="mb-6 space-y-4 rounded-xl border border-border bg-canvas-raised p-5">
+        <form method="POST" action="{{ route($poRoutes.'receive-goods', $purchaseOrder) }}" class="mb-6 space-y-4 rounded-xl border border-border bg-canvas-raised p-5">
             @csrf
             <h3 class="font-display font-semibold">Receive goods</h3>
             <x-form.field name="received_date" label="Received date" type="date" required :value="now()->toDateString()" />
@@ -106,7 +109,7 @@
         </div>
 
         {{-- Invoice capture, once there's something to match against --}}
-        <form method="POST" action="{{ route('franchise.purchase-orders.capture-invoice', $purchaseOrder) }}" class="mb-6 space-y-4 rounded-xl border border-border bg-canvas-raised p-5">
+        <form method="POST" action="{{ route($poRoutes.'capture-invoice', $purchaseOrder) }}" class="mb-6 space-y-4 rounded-xl border border-border bg-canvas-raised p-5">
             @csrf
             <h3 class="font-display font-semibold">Capture supplier invoice</h3>
             <input type="hidden" name="supplier_id" value="{{ $purchaseOrder->supplier_id }}">
@@ -139,7 +142,7 @@
                     </div>
 
                     @if ($invoice->status->value === 'approved')
-                        <form method="POST" action="{{ route('franchise.purchase-orders.record-payment', [$purchaseOrder, $invoice]) }}" class="grid grid-cols-4 gap-3">
+                        <form method="POST" action="{{ route($poRoutes.'record-payment', [$purchaseOrder, $invoice]) }}" class="grid grid-cols-4 gap-3">
                             @csrf
                             <input type="number" step="0.01" name="amount" placeholder="Amount" required class="rounded-lg border border-border px-3 py-2 text-sm focus:border-primary-500 focus:outline-none">
                             <input type="date" name="payment_date" required class="rounded-lg border border-border px-3 py-2 text-sm focus:border-primary-500 focus:outline-none">

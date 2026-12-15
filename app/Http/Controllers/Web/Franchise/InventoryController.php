@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Web\Franchise;
 
 use App\Http\Controllers\Controller;
 use App\Models\Inventory;
+use App\Services\Inventory\StockService;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -14,9 +15,31 @@ class InventoryController extends Controller
 
     private const int APPROACHING_DAYS = 90;
 
-    public function index(Request $request): View
+    /** Whose stock this page shows (Admin\HeadOfficeStockController points it at the head office). */
+    protected function stockFranchiseId(Request $request): int
     {
-        $batches = Inventory::where('franchise_id', $request->user()->franchise_id)
+        return (int) $request->user()->franchise_id;
+    }
+
+    protected function viewData(): array
+    {
+        return ['stockRoute' => 'franchise.inventory.index', 'isHeadOffice' => false];
+    }
+
+    public function index(Request $request, StockService $stock): View
+    {
+        $franchiseId = $this->stockFranchiseId($request);
+
+        // A super franchise's shelves are always full - there are no
+        // batches to list.
+        if ($stock->isUnlimited($franchiseId)) {
+            return view('franchise.inventory.index', [
+                'batches' => Inventory::whereRaw('1 = 0')->paginate(30),
+                'unlimited' => true,
+            ] + $this->viewData());
+        }
+
+        $batches = Inventory::where('franchise_id', $franchiseId)
             ->where('quantity', '>', 0)
             ->with('product')
             ->when($request->filled('q'), function ($query) use ($request) {
@@ -40,6 +63,6 @@ class InventoryController extends Controller
             return $batch;
         });
 
-        return view('franchise.inventory.index', compact('batches'));
+        return view('franchise.inventory.index', ['batches' => $batches, 'unlimited' => false] + $this->viewData());
     }
 }

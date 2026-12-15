@@ -45,7 +45,7 @@ class UserController extends Controller
 
     public function create(): View
     {
-        $franchises = Franchise::where('status', 'active')->orderBy('name')->get(['id', 'name']);
+        $franchises = Franchise::operational()->where('status', 'active')->orderBy('name')->get(['id', 'name']);
 
         return view('admin.users.create', [
             'franchises' => $franchises,
@@ -77,7 +77,7 @@ class UserController extends Controller
     {
         abort_if($user->hasRole('Customer'), 404);
 
-        $franchises = Franchise::where('status', 'active')->orderBy('name')->get(['id', 'name']);
+        $franchises = Franchise::operational()->where('status', 'active')->orderBy('name')->get(['id', 'name']);
 
         return view('admin.users.edit', [
             'user' => $user->load(['franchise', 'roles']),

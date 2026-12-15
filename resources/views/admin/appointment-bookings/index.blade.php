@@ -4,11 +4,12 @@
         <p class="text-sm text-ink-muted">Every doctor appointment booked through the app, across all hospitals.</p>
     </div>
 
-    <form method="GET" class="mb-5 flex flex-wrap items-end gap-3">
+    <form method="GET" class="glass mb-5 flex flex-wrap items-end gap-3 rounded-xl border p-4">
         <div>
             <label class="mb-1 block text-xs text-ink-muted">Search (customer or doctor name)</label>
             <input type="text" name="search" value="{{ request('search') }}" class="w-64 rounded-lg border border-border px-3 py-2 text-sm">
         </div>
+        <x-portal.date-range label="Appointment date" />
         <div>
             <label class="mb-1 block text-xs text-ink-muted">Status</label>
             <select name="status" class="rounded-lg border border-border px-3 py-2 text-sm">
@@ -19,8 +20,8 @@
             </select>
         </div>
         <button type="submit" class="rounded-lg bg-primary-500 px-4 py-2 text-sm font-medium text-white hover:bg-primary-600">Filter</button>
-        @if (request()->hasAny(['search', 'status']))
-            <a href="{{ route('admin.appointment-bookings.index') }}" class="text-sm text-ink-muted hover:text-ink">Clear</a>
+        @if (request()->hasAny(['search', 'status', 'from', 'to']))
+            <a href="{{ route('admin.appointment-bookings.index') }}" class="mb-2 text-sm text-ink-muted hover:text-ink">Clear</a>
         @endif
     </form>
 

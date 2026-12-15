@@ -31,7 +31,7 @@ class CartPage extends Component
         $cart = Cart::with(['items.product', 'coupon'])->firstOrCreate(['user_id' => auth('web')->id()]);
 
         if ($cart->franchise_id === null) {
-            $activeFranchises = Franchise::where('status', 'active')->limit(2)->pluck('id');
+            $activeFranchises = Franchise::operational()->where('status', 'active')->limit(2)->pluck('id');
             if ($activeFranchises->count() === 1) {
                 $cart->update(['franchise_id' => $activeFranchises->first()]);
             }

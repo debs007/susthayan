@@ -3,29 +3,94 @@
 namespace App\Http\Controllers\Web\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Franchise\VerifyPrescriptionRequest;
+use App\Models\Franchise;
 use App\Models\Prescription;
+use App\Services\Prescriptions\PrescriptionRoutingService;
+use App\Support\DateRange;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Symfony\Component\HttpFoundation\Response;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
+use RuntimeException;
+use Symfony\Component\HttpFoundation\Response;
 
 class PrescriptionController extends Controller
 {
+    public function __construct(private readonly PrescriptionRoutingService $routing) {}
+
     /**
-     * franchise.prescriptions.index only ever shows 'pending' ones (it's
-     * a work queue for pharmacists to act on) - this shows every
-     * prescription regardless of status, for oversight of what's already
-     * been decided, not just what's still waiting.
+     * Two tabs. "Admin prescriptions" is the admin's own queue - nothing
+     * serves the customer's pincode, they never asked for an order, or the
+     * admin took it over - which the admin reviews and fulfils from head
+     * office stock. "Franchise prescriptions" is everything routed to a
+     * franchise, for oversight; any of those without an order yet can be
+     * moved back to admin.
      */
     public function index(Request $request): View
     {
-        $prescriptions = Prescription::with(['user:id,name,mobile', 'verifiedBy:id,name', 'medicines'])
-            ->when($request->filled('status'), fn ($q) => $q->where('verification_status', $request->string('status')))
+        $tab = $request->query('tab') === 'franchise' ? 'franchise' : 'admin';
+
+        $query = $tab === 'franchise'
+            ? Prescription::query()->handledByAnyFranchise()
+            : Prescription::query()->handledByAdmin();
+
+        $prescriptions = $this->filtered($query, $request)
+            ->with(['user:id,name,mobile', 'verifiedBy:id,name', 'medicines', 'address', 'franchise:id,name,type', 'order:id,franchise_id,status'])
             ->latest()
-            ->paginate(30)
+            ->paginate(25)
             ->withQueryString();
 
-        return view('admin.prescriptions.index', compact('prescriptions'));
+        return view('admin.prescriptions.index', [
+            'tab' => $tab,
+            'prescriptions' => $prescriptions,
+            'adminActionCount' => Prescription::handledByAdmin()->needsAction()->count(),
+            'franchiseActionCount' => Prescription::handledByAnyFranchise()->needsAction()->count(),
+            'franchises' => Franchise::operational()->orderBy('name')->get(['id', 'name', 'type']),
+        ]);
+    }
+
+    private function filtered(Builder $query, Request $request): Builder
+    {
+        $query
+            ->when($request->filled('status'), fn ($q) => $q->where('verification_status', $request->string('status')))
+            ->when($request->query('show') === 'action', fn ($q) => $q->needsAction())
+            ->when($request->query('show') === 'requested', fn ($q) => $q->whereNotNull('order_requested_at'))
+            ->when($request->filled('franchise_id'), fn ($q) => $q->where('prescriptions.franchise_id', $request->integer('franchise_id')))
+            ->when($request->filled('search'), function ($q) use ($request) {
+                $term = '%'.$request->string('search').'%';
+                $q->whereHas('user', fn ($u) => $u->where('name', 'like', $term)->orWhere('mobile', 'like', $term));
+            });
+
+        return DateRange::apply($query, $request, 'prescriptions.created_at');
+    }
+
+    /** Approve (with an optional medicine list, one per line) or reject - for prescriptions in the admin's queue. */
+    public function verify(VerifyPrescriptionRequest $request, Prescription $prescription): RedirectResponse
+    {
+        $this->routing->verify(
+            $prescription,
+            $request->user(),
+            $request->validated('status'),
+            $request->validated('rejection_reason'),
+            $this->medicinesFrom($request),
+        );
+
+        return back()->with('success', 'Prescription '.$request->validated('status').'.');
+    }
+
+    /** Take a franchise-routed prescription (no order yet) into the admin's own queue. */
+    public function moveToAdmin(Prescription $prescription): RedirectResponse
+    {
+        try {
+            $this->routing->moveToAdmin($prescription);
+        } catch (RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return redirect()->route('admin.prescriptions.index', ['tab' => 'admin'])
+            ->with('success', 'Prescription moved to admin - it\'s now in your queue.');
     }
 
     /** Same private-disk pattern as franchise.prescriptions.show - never a public URL, streamed only to an authenticated admin. */
@@ -34,5 +99,13 @@ class PrescriptionController extends Controller
         abort_unless(Storage::disk('local')->exists($prescription->file_path), 404);
 
         return response()->file(Storage::disk('local')->path($prescription->file_path));
+    }
+
+    /** @return list<string> */
+    private function medicinesFrom(Request $request): array
+    {
+        $fromText = preg_split('/\r\n|\r|\n/', (string) $request->input('medicines_text', '')) ?: [];
+
+        return array_values(array_filter(array_map('trim', [...$fromText, ...(array) $request->validated('medicines', [])])));
     }
 }

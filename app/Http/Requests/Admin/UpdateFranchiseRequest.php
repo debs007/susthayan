@@ -2,11 +2,14 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Http\Requests\Admin\Concerns\ValidatesServicePincodes;
 use Illuminate\Foundation\Http\FormRequest;
 
 /** General franchise fields - bank details deliberately stay on their own endpoint/request (UpdateFranchiseBankDetailsRequest), not mixed in here. */
 class UpdateFranchiseRequest extends FormRequest
 {
+    use ValidatesServicePincodes;
+
     public function authorize(): bool
     {
         return true;
@@ -14,8 +17,12 @@ class UpdateFranchiseRequest extends FormRequest
 
     public function rules(): array
     {
+        $franchise = $this->route('franchise');
+
         return [
+            ...$this->servicePincodeRules(is_object($franchise) ? $franchise->id : $franchise),
             'name' => ['sometimes', 'string', 'max:255'],
+            'type' => ['sometimes', 'in:standard,super'],
             'gstin' => ['sometimes', 'nullable', 'string', 'max:15'],
             'drug_license_number' => ['sometimes', 'nullable', 'string', 'max:100'],
             'address' => ['sometimes', 'nullable', 'string'],

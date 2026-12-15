@@ -28,6 +28,9 @@
         <div>
             <h2 class="mb-5 border-b border-border pb-3 font-display font-semibold">Terms</h2>
             <x-form.field name="credit_days" label="Credit period (days)" type="number" hint="How long after an invoice date payment is due." />
+            <div class="mt-5 rounded-xl border border-lime-200 bg-lime-100/40 p-4">
+                <x-form.checkbox name="is_super" label="Super supplier" hint="A real-life supplier the head office buys from. Only head office purchase orders can go to it - franchises keep ordering from regular suppliers." />
+            </div>
         </div>
 
         <div>

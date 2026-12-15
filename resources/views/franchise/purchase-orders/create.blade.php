@@ -1,5 +1,10 @@
-<x-layouts.app title="New Purchase Order">
-    <a href="{{ route('franchise.purchase-orders.index') }}" class="mb-6 inline-flex items-center gap-1.5 text-sm text-ink-muted hover:text-ink">
+@php
+    // Shared by the franchise portal and the admin's head office pages.
+    $poRoutes ??= 'franchise.purchase-orders.';
+    $isHeadOffice ??= false;
+@endphp
+<x-layouts.app :title="$isHeadOffice ? 'New head office purchase order' : 'New Purchase Order'">
+    <a href="{{ route($poRoutes.'index') }}" class="mb-6 inline-flex items-center gap-1.5 text-sm text-ink-muted hover:text-ink">
         <svg viewBox="0 0 24 24" fill="none" class="h-4 w-4"><path d="M15 18l-6-6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         Back to purchase orders
     </a>
@@ -7,11 +12,20 @@
     <x-form.errors />
 
     <form
-        method="POST" action="{{ route('franchise.purchase-orders.store') }}"
+        method="POST" action="{{ route($poRoutes.'store') }}"
         x-data='{ items: @json(count($prefillItems) ? $prefillItems : [['product_id' => '', 'ordered_qty' => 1, 'expected_rate' => '']]) }'
         class="max-w-3xl space-y-6 rounded-xl border border-border bg-canvas-raised p-6"
     >
         @csrf
+
+        @if ($isHeadOffice)
+            <p class="rounded-lg border border-lime-200 bg-lime-100/40 px-4 py-2.5 text-xs text-ink-muted">
+                Head office orders go to <span class="font-medium text-ink">super suppliers</span> - real-life suppliers. Goods received here go into head office stock.
+                @if ($suppliers->isEmpty())
+                    <a href="{{ route('admin.vendors.create') }}" class="font-semibold text-primary-600 hover:underline">Add a super supplier first &rarr;</a>
+                @endif
+            </p>
+        @endif
 
         <div class="grid grid-cols-2 gap-6">
             <x-form.select name="supplier_id" label="Supplier" required placeholder="Select a supplier" :options="$suppliers->pluck('name', 'id')" />
@@ -54,7 +68,7 @@
             <button type="submit" class="rounded-lg bg-primary-500 px-4 py-2 text-sm font-medium text-white hover:bg-primary-600">
                 Create purchase order
             </button>
-            <a href="{{ route('franchise.purchase-orders.index') }}" class="rounded-lg px-4 py-2 text-sm font-medium text-ink-muted hover:bg-canvas">Cancel</a>
+            <a href="{{ route($poRoutes.'index') }}" class="rounded-lg px-4 py-2 text-sm font-medium text-ink-muted hover:bg-canvas">Cancel</a>
         </div>
     </form>
 </x-layouts.app>

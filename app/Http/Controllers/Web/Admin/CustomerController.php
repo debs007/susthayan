@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Support\DateRange;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -11,7 +12,8 @@ class CustomerController extends Controller
 {
     public function index(Request $request): View
     {
-        $customers = User::whereHas('roles', fn ($q) => $q->where('name', 'Customer'))
+        $customers = DateRange::apply(User::query(), $request, 'users.created_at')
+            ->whereHas('roles', fn ($q) => $q->where('name', 'Customer'))
             ->when($request->filled('search'), function ($query) use ($request) {
                 $term = '%'.$request->string('search').'%';
                 $query->where(fn ($q) => $q->where('name', 'like', $term)->orWhere('mobile', 'like', $term));

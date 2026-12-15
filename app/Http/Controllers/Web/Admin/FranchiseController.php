@@ -9,6 +9,7 @@ use App\Http\Requests\Admin\UpdateFranchiseRequest;
 use App\Models\Franchise;
 use App\Traits\GeneratesUniqueSlugs;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 /**
@@ -25,7 +26,11 @@ class FranchiseController extends Controller
 
     public function index(): View
     {
-        $franchises = Franchise::orderBy('name')->paginate(15);
+        $franchises = Franchise::operational()
+            ->withCount('servicePincodes')
+            ->with('servicePincodes:id,franchise_id,pincode')
+            ->orderBy('name')
+            ->paginate(15);
 
         return view('admin.franchises.index', compact('franchises'));
     }
@@ -37,11 +42,17 @@ class FranchiseController extends Controller
 
     public function store(CreateFranchiseRequest $request): RedirectResponse
     {
-        $franchise = Franchise::create([
-            ...$request->validated(),
-            'slug' => $this->uniqueSlug(Franchise::class, $request->validated('name')),
-            'status' => 'active',
-        ]);
+        $franchise = DB::transaction(function () use ($request) {
+            $franchise = Franchise::create([
+                ...$request->safe()->except('service_pincodes'),
+                'slug' => $this->uniqueSlug(Franchise::class, $request->validated('name')),
+                'status' => 'active',
+            ]);
+
+            $franchise->syncServicePincodes($request->validated('service_pincodes', []));
+
+            return $franchise;
+        });
 
         return redirect()
             ->route('admin.franchises.index')
@@ -50,12 +61,28 @@ class FranchiseController extends Controller
 
     public function edit(Franchise $franchise): View
     {
+        // The head office is the admin's own stock, managed under Head
+        // office - not a franchise to edit here.
+        abort_if($franchise->isHeadOffice(), 404);
+
+        $franchise->load('servicePincodes');
+
         return view('admin.franchises.edit', compact('franchise'));
     }
 
     public function update(UpdateFranchiseRequest $request, Franchise $franchise): RedirectResponse
     {
-        $franchise->update($request->validated());
+        abort_if($franchise->isHeadOffice(), 404);
+
+        DB::transaction(function () use ($request, $franchise) {
+            $franchise->update($request->safe()->except('service_pincodes'));
+
+            // The form always posts this marker, so removing every chip
+            // (sending no pincodes at all) still clears the list.
+            if ($request->boolean('service_pincodes_submitted')) {
+                $franchise->syncServicePincodes($request->validated('service_pincodes', []));
+            }
+        });
 
         return redirect()
             ->route('admin.franchises.edit', $franchise)

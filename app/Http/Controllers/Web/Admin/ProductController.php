@@ -75,7 +75,7 @@ class ProductController extends Controller
     {
         $categories = Category::orderBy('name')->get(['id', 'name']);
         $brands = Brand::where('is_active', true)->orderBy('name')->get(['id', 'name']);
-        $franchises = Franchise::where('status', 'active')->orderBy('name')->get(['id', 'name']);
+        $franchises = Franchise::operational()->where('status', 'active')->orderBy('name')->get(['id', 'name']);
         $product->load(['prices.franchise']);
 
         return view('admin.products.edit', compact('product', 'categories', 'brands', 'franchises'));

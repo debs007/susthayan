@@ -1,47 +1,59 @@
 <x-layouts.app title="Prescriptions">
+    <x-portal.page-header
+        title="Prescriptions"
+        highlight="Prescriptions"
+        subtitle="Sent here because the customer's delivery pincode is one your store serves. Review them, then create the order from what you have in stock."
+    />
+
     @if (session('success'))
-        <div class="mb-6 flex items-center gap-2 rounded-lg border border-success-500/30 bg-success-50 px-4 py-2.5 text-sm text-success-600">
-            <svg viewBox="0 0 24 24" fill="none" class="h-4 w-4 flex-shrink-0"><path d="m5 13 4 4L19 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            {{ session('success') }}
-        </div>
+        <div class="mb-5 rounded-lg border border-success-200 bg-success-50 px-4 py-3 text-sm text-success-600">{{ session('success') }}</div>
     @endif
 
-    <p class="mb-6 text-sm text-ink-muted">{{ $pending->count() }} awaiting review</p>
-
-    <div class="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        @forelse ($pending as $prescription)
-            <div x-data="{ rejecting: false }" class="rounded-xl border border-border bg-canvas-raised p-4">
-                <a href="{{ route('franchise.prescriptions.file', $prescription) }}" target="_blank" class="mb-3 block overflow-hidden rounded-lg border border-border">
-                    <img src="{{ route('franchise.prescriptions.file', $prescription) }}" alt="Prescription" class="h-40 w-full object-cover">
-                </a>
-                <p class="text-sm font-medium">{{ $prescription->user->name }}</p>
-                <p class="mb-3 font-code text-xs text-ink-muted">{{ $prescription->user->mobile }} · {{ $prescription->created_at->diffForHumans() }}</p>
-
-                <div x-show="!rejecting" class="flex gap-2">
-                    <form method="POST" action="{{ route('franchise.prescriptions.verify', $prescription) }}" class="flex-1">
-                        @csrf
-                        @method('PATCH')
-                        <input type="hidden" name="status" value="approved">
-                        <button type="submit" class="w-full rounded-lg bg-success-500 px-3 py-1.5 text-xs font-medium text-white hover:bg-success-600">Approve</button>
-                    </form>
-                    <button @click="rejecting = true" type="button" class="flex-1 rounded-lg border border-danger-500/30 px-3 py-1.5 text-xs font-medium text-danger-600 hover:bg-danger-50">
-                        Reject
-                    </button>
-                </div>
-
-                <form x-show="rejecting" x-cloak method="POST" action="{{ route('franchise.prescriptions.verify', $prescription) }}" class="space-y-2">
-                    @csrf
-                    @method('PATCH')
-                    <input type="hidden" name="status" value="rejected">
-                    <textarea name="rejection_reason" rows="2" placeholder="Reason for rejection..." required class="w-full rounded-lg border border-border px-2 py-1.5 text-xs focus:border-primary-500 focus:outline-none"></textarea>
-                    <div class="flex gap-2">
-                        <button type="submit" class="flex-1 rounded-lg bg-danger-500 px-3 py-1.5 text-xs font-medium text-white hover:bg-danger-600">Confirm reject</button>
-                        <button @click="rejecting = false" type="button" class="rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-ink-muted hover:bg-canvas">Cancel</button>
-                    </div>
-                </form>
-            </div>
-        @empty
-            <p class="col-span-full py-12 text-center text-ink-muted">Nothing waiting on review.</p>
-        @endforelse
+    <div class="tabbar mb-6 max-w-md" role="tablist">
+        <span class="tabbar-indicator" style="width: calc((100% - 0.6rem) / 2); transform: translateX({{ $tab === 'all' ? 100 : 0 }}%);" aria-hidden="true"></span>
+        <a href="{{ route('franchise.prescriptions.index') }}" class="tabbar-tab" role="tab" aria-selected="{{ $tab === 'action' ? 'true' : 'false' }}">
+            Needs action
+            @if ($actionCount > 0)
+                <span class="count-badge {{ $tab === 'action' ? 'count-badge-muted' : 'count-badge-live' }}">{{ $actionCount }}</span>
+            @endif
+        </a>
+        <a href="{{ route('franchise.prescriptions.index', ['tab' => 'all']) }}" class="tabbar-tab" role="tab" aria-selected="{{ $tab === 'all' ? 'true' : 'false' }}">All prescriptions</a>
     </div>
+
+    <form method="GET" class="glass mb-5 flex flex-wrap items-end gap-3 rounded-xl border p-4">
+        <input type="hidden" name="tab" value="{{ $tab }}">
+        <div>
+            <label class="mb-1 block text-xs font-medium text-ink-muted">Customer</label>
+            <input type="text" name="search" value="{{ request('search') }}" placeholder="Name or mobile" class="w-48 rounded-lg border border-border px-3 py-2 text-sm">
+        </div>
+        <x-portal.date-range label="Uploaded between" />
+        <div>
+            <label class="mb-1 block text-xs font-medium text-ink-muted">Status</label>
+            <select name="status" class="rounded-lg border border-border px-3 py-2 text-sm">
+                <option value="">All</option>
+                @foreach (['pending', 'approved', 'rejected'] as $status)
+                    <option value="{{ $status }}" @selected(request('status') === $status)>{{ ucfirst($status) }}</option>
+                @endforeach
+            </select>
+        </div>
+        <button type="submit" class="rounded-lg bg-primary-500 px-4 py-2 text-sm font-medium text-white hover:bg-primary-600">Filter</button>
+        @if (request()->hasAny(['status', 'from', 'to', 'search']))
+            <a href="{{ route('franchise.prescriptions.index', ['tab' => $tab]) }}" class="mb-2 text-sm text-ink-muted hover:text-ink">Clear</a>
+        @endif
+    </form>
+
+    @unless ($canVerify)
+        <p class="mb-3 text-xs text-ink-muted">Only a pharmacist can approve or reject a prescription - you can create the order once it's approved.</p>
+    @endunless
+
+    <x-portal.prescription-list
+        :prescriptions="$prescriptions"
+        portal="franchise"
+        :can-verify="$canVerify"
+        :can-create-order="true"
+    >
+        {{ $tab === 'action' ? 'Nothing waiting on your store right now.' : 'No prescriptions have been sent to your store yet.' }}
+    </x-portal.prescription-list>
+
+    <div class="mt-4">{{ $prescriptions->links() }}</div>
 </x-layouts.app>

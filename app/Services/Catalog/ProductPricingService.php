@@ -2,8 +2,10 @@
 
 namespace App\Services\Catalog;
 
+use App\Models\Franchise;
 use App\Models\Inventory;
 use App\Models\ProductPrice;
+use App\Services\Inventory\StockService;
 
 class ProductPricingService
 {
@@ -36,11 +38,18 @@ class ProductPricingService
             ->groupBy('product_id')
             ->pluck('available', 'product_id');
 
+        // A super franchise has every catalogue product in stock - so the
+        // chosen store being one, or (while browsing) any active one
+        // existing, means everything is available.
+        $alwaysInStock = $franchiseId
+            ? Franchise::whereKey($franchiseId)->where('type', Franchise::TYPE_SUPER)->exists()
+            : Franchise::where('type', Franchise::TYPE_SUPER)->where('status', 'active')->exists();
+
         foreach ($products as $product) {
             $productPrices = $prices->get($product->id, collect());
             $product->resolved_price = $productPrices->firstWhere('franchise_id', $franchiseId)
                 ?? $productPrices->firstWhere('franchise_id', null);
-            $product->resolved_stock = (int) ($stock[$product->id] ?? 0);
+            $product->resolved_stock = $alwaysInStock ? StockService::UNLIMITED : (int) ($stock[$product->id] ?? 0);
         }
     }
 }

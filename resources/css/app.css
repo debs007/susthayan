@@ -3,9 +3,11 @@
 /*
  * Design tokens for the Franchise/Admin web portal.
  *
- * Direction: clinical trust, not clinical coldness. Deep pharmacy-cross
- * teal as the brand color, warm honey/amber (pill-bottle) for attention
- * states, a cool light canvas instead of the generic warm-cream default.
+ * Direction: clinical trust, not clinical coldness. A family of greens -
+ * emerald brand, mint for in-progress states, lime only as a highlighter,
+ * deep forest for the sidebar - with warm honey/amber (pill-bottle) for
+ * attention states, over a frosted-glass surface system (see the
+ * "Portal surface system" section at the bottom).
  * Space Grotesk carries UI chrome (enough character to not read as
  * default-Bootstrap), Inter carries body/data text people read fast under
  * time pressure, IBM Plex Mono is reserved specifically for batch numbers,
@@ -28,30 +30,75 @@
     --font-body: "Inter", ui-sans-serif, system-ui, sans-serif;
     --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
 
-    --color-canvas: #F5F7F6;
+    --color-canvas: #EEF5F1;
     --color-canvas-raised: #FFFFFF;
-    --color-ink: #132A2A;
-    --color-ink-muted: #4B615F;
-    --color-border: #DDE3E1;
+    --color-ink: #0F2A22;
+    --color-ink-muted: #4A6359;
+    --color-border: #D6E7DE;
 
-    --color-primary-50: #E4F0EC;
-    --color-primary-100: #C7E1D8;
-    --color-primary-500: #0E6B5C;
-    --color-primary-600: #0A4F45;
-    --color-primary-700: #073B34;
+    /* Brand green - emerald, from mist to deep forest. */
+    --color-primary-50: #E9F7F0;
+    --color-primary-100: #CDEEDD;
+    --color-primary-200: #A2DFC3;
+    --color-primary-300: #6CCB9F;
+    --color-primary-400: #33B27E;
+    --color-primary-500: #0F9163;
+    --color-primary-600: #0B7551;
+    --color-primary-700: #08593E;
+    --color-primary-800: #064230;
+    --color-primary-900: #042E22;
 
-    --color-honey-50: #F6E9D8;
-    --color-honey-100: #EDD3B0;
-    --color-honey-500: #B8752A;
-    --color-honey-600: #935C1F;
+    /* Supporting greens: a cool mint for "in progress", a bright lime
+       used only as a highlighter (active nav, markers, count badges),
+       and a soft sage for quiet surfaces. */
+    --color-mint-50: #E6FAF4;
+    --color-mint-100: #C3F2E3;
+    --color-mint-400: #3DD6A8;
+    --color-mint-500: #14B88A;
+    --color-mint-600: #0E9470;
 
-    --color-danger-50: #F5E3E1;
-    --color-danger-500: #B13B3B;
-    --color-danger-600: #8E2E2E;
+    --color-lime-100: #EEFAD2;
+    --color-lime-200: #DDF5A6;
+    --color-lime-300: #C6EC72;
+    --color-lime-400: #A9DA45;
+    --color-lime-600: #5E8A12;
 
-    --color-success-50: #E4EFE7;
-    --color-success-500: #3F8F5F;
-    --color-success-600: #2F6E48;
+    --color-sage-50: #F2F7F4;
+    --color-sage-100: #E2ECE6;
+    --color-sage-400: #8EAE9C;
+    --color-sage-600: #557563;
+
+    --color-forest-800: #073D2E;
+    --color-forest-900: #03271D;
+    --color-forest-950: #021A13;
+
+    --color-honey-50: #FBF0DF;
+    --color-honey-100: #F4DDB5;
+    --color-honey-500: #C27A1E;
+    --color-honey-600: #9A5F14;
+
+    /* Same hues as honey - these were already referenced by a few views
+       but never defined, so those badges rendered with no color. */
+    --color-warning-50: #FBF0DF;
+    --color-warning-100: #F4DDB5;
+    --color-warning-500: #C27A1E;
+    --color-warning-600: #9A5F14;
+
+    --color-danger-50: #FBE9E7;
+    --color-danger-100: #F5CDC8;
+    --color-danger-200: #EBA9A2;
+    --color-danger-500: #C2413A;
+    --color-danger-600: #9C2F2A;
+    --color-danger-700: #7A2420;
+
+    --color-success-50: #E7F6EC;
+    --color-success-100: #C9EBD4;
+    --color-success-200: #A6DDB8;
+    --color-success-500: #2F9E5A;
+    --color-success-600: #237A45;
+    --color-success-700: #1A5C34;
+
+    --animate-rise: portal-rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
 @layer base {
@@ -106,6 +153,503 @@
     }
     .freshness-urgent .freshness-dot {
         background-color: var(--color-danger-500);
+    }
+}
+
+/* ---------------------------------------------------------------------
+ * Portal surface system
+ *
+ * Everything below is scoped to .portal (the <body> of the admin and
+ * franchise layout), and deliberately left OUTSIDE any @layer: unlayered
+ * rules beat Tailwind's utilities, which is what lets the ~70 existing
+ * portal views pick up the glass cards, table treatment and gradient
+ * buttons without editing each one. Only paint-level properties are set
+ * here (backgrounds, shadows, borders' colour, transitions) - never
+ * spacing or sizing - so no existing layout shifts.
+ * ------------------------------------------------------------------- */
+
+@keyframes portal-rise {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes portal-row-in {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes portal-pulse-ring {
+    0% { box-shadow: 0 0 0 0 rgb(169 218 69 / 0.55); }
+    70% { box-shadow: 0 0 0 7px rgb(169 218 69 / 0); }
+    100% { box-shadow: 0 0 0 0 rgb(169 218 69 / 0); }
+}
+
+@keyframes portal-shimmer {
+    from { background-position: 200% 0; }
+    to { background-position: -200% 0; }
+}
+
+.portal {
+    accent-color: var(--color-primary-500);
+}
+
+.portal ::selection {
+    background-color: var(--color-lime-300);
+    color: var(--color-forest-900);
+}
+
+/* Soft green mesh + a faint dot grid behind everything. The glass cards
+   are translucent, so this is what gives them depth. */
+.portal::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+        radial-gradient(38rem 28rem at 12% -8%, rgb(51 178 126 / 0.20), transparent 70%),
+        radial-gradient(34rem 26rem at 96% 4%, rgb(198 236 114 / 0.22), transparent 70%),
+        radial-gradient(40rem 30rem at 70% 108%, rgb(20 184 138 / 0.16), transparent 70%),
+        radial-gradient(28rem 22rem at 18% 92%, rgb(142 174 156 / 0.18), transparent 70%),
+        radial-gradient(rgb(11 117 81 / 0.07) 1px, transparent 1.2px) 0 0 / 22px 22px,
+        var(--color-canvas);
+}
+
+/* Glass cards. Matches the card pattern every portal view already uses
+   (rounded-xl + bg-canvas-raised), plus an explicit .glass for new UI. */
+.portal .rounded-xl.bg-canvas-raised,
+.portal .rounded-2xl.bg-canvas-raised,
+.portal .glass {
+    background-color: rgb(255 255 255 / 0.66);
+    background-image: linear-gradient(160deg, rgb(255 255 255 / 0.72), rgb(255 255 255 / 0.38));
+    border-color: rgb(255 255 255 / 0.85);
+    box-shadow:
+        inset 0 1px 0 rgb(255 255 255 / 0.9),
+        0 1px 2px rgb(4 46 34 / 0.05),
+        0 12px 32px -14px rgb(4 46 34 / 0.22);
+}
+
+/* Blur only where it's safe: a backdrop-filter turns the element into
+   the containing block for position:fixed children, which would trap a
+   modal inside its card. Cards that hold one (e.g. the assign modal on
+   the order page) keep the translucent look without the blur. */
+.portal .rounded-xl.bg-canvas-raised:not(:has(.fixed)),
+.portal .rounded-2xl.bg-canvas-raised:not(:has(.fixed)),
+.portal .glass:not(:has(.fixed)) {
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    backdrop-filter: blur(18px) saturate(160%);
+}
+
+.portal .divide-border > :not(:last-child) {
+    border-color: rgb(11 117 81 / 0.09);
+}
+
+.portal .border-border {
+    border-color: rgb(11 117 81 / 0.12);
+}
+
+.portal .rounded-xl.bg-canvas-raised.border-border,
+.portal .glass {
+    border-color: rgb(255 255 255 / 0.85);
+}
+
+/* Popovers and modals. A backdrop-filter nested inside another blurred
+   element only sees its parent, not the page, so these can't rely on blur
+   for legibility - they use a near-opaque frosted fill instead. */
+.portal .glass-pop {
+    background-color: rgb(255 255 255 / 0.94);
+    background-image: linear-gradient(160deg, rgb(255 255 255 / 0.6), rgb(233 247 240 / 0.5));
+    box-shadow:
+        inset 0 1px 0 rgb(255 255 255 / 0.9),
+        0 24px 48px -20px rgb(4 46 34 / 0.4);
+}
+
+/* Each blurred card is its own stacking context, so a popover inside
+   one (the date-range quick ranges, the user menu) would slide under the
+   next card. Filter bars sit above the content they scope, and whichever
+   card is being interacted with is raised - except cards holding a fixed
+   modal, which must stay in the root context to cover the header. */
+.portal form.glass {
+    position: relative;
+    z-index: 10;
+}
+.portal :is(.glass, .rounded-xl.bg-canvas-raised):not(:has(.fixed)):focus-within {
+    position: relative;
+    z-index: 15;
+}
+
+/* Lift on hover - opt-in, so long forms don't bob around. */
+.portal .card-lift {
+    transition: transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1), box-shadow 0.25s;
+}
+.portal .card-lift:hover {
+    transform: translateY(-3px);
+    box-shadow:
+        inset 0 1px 0 rgb(255 255 255 / 0.9),
+        0 2px 4px rgb(4 46 34 / 0.06),
+        0 22px 40px -18px rgb(4 46 34 / 0.32);
+}
+
+/* Tables: tinted header, row highlight on hover, rows ease in. */
+.portal table thead tr {
+    background-image: linear-gradient(90deg, rgb(15 145 99 / 0.08), rgb(198 236 114 / 0.08));
+}
+.portal table thead th {
+    color: var(--color-primary-700);
+    font-weight: 600;
+    letter-spacing: 0.05em;
+}
+.portal .rounded-xl > table:first-child thead tr:first-child th:first-child,
+.portal .rounded-xl > div:first-child > table:first-child thead tr:first-child th:first-child {
+    border-top-left-radius: 0.75rem;
+}
+.portal .rounded-xl > table:first-child thead tr:first-child th:last-child,
+.portal .rounded-xl > div:first-child > table:first-child thead tr:first-child th:last-child {
+    border-top-right-radius: 0.75rem;
+}
+.portal table tbody tr {
+    transition: background-color 0.2s;
+    animation: portal-row-in 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.portal table tbody tr:hover {
+    background-color: rgb(15 145 99 / 0.05);
+}
+.portal table tbody tr:nth-child(2) { animation-delay: 30ms; }
+.portal table tbody tr:nth-child(3) { animation-delay: 60ms; }
+.portal table tbody tr:nth-child(4) { animation-delay: 90ms; }
+.portal table tbody tr:nth-child(5) { animation-delay: 120ms; }
+.portal table tbody tr:nth-child(6) { animation-delay: 150ms; }
+.portal table tbody tr:nth-child(7) { animation-delay: 180ms; }
+.portal table tbody tr:nth-child(8) { animation-delay: 210ms; }
+.portal table tbody tr:nth-child(9) { animation-delay: 240ms; }
+.portal table tbody tr:nth-child(10) { animation-delay: 270ms; }
+.portal table tbody tr:nth-child(n+11) { animation-delay: 300ms; }
+
+/* The same easing for any list that isn't a table. */
+.portal .list-rise > * {
+    animation: portal-row-in 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.portal .list-rise > :nth-child(2) { animation-delay: 40ms; }
+.portal .list-rise > :nth-child(3) { animation-delay: 80ms; }
+.portal .list-rise > :nth-child(4) { animation-delay: 120ms; }
+.portal .list-rise > :nth-child(5) { animation-delay: 160ms; }
+.portal .list-rise > :nth-child(6) { animation-delay: 200ms; }
+.portal .list-rise > :nth-child(n+7) { animation-delay: 240ms; }
+
+/* Page content rises in on load. */
+.portal .portal-main > * {
+    animation: portal-rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.portal .portal-main > :nth-child(2) { animation-delay: 60ms; }
+.portal .portal-main > :nth-child(3) { animation-delay: 120ms; }
+.portal .portal-main > :nth-child(n+4) { animation-delay: 180ms; }
+
+/* Primary buttons: emerald gradient with a soft glow. */
+.portal :is(a, button).bg-primary-500 {
+    background-image: linear-gradient(135deg, var(--color-primary-400), var(--color-primary-600));
+    box-shadow:
+        inset 0 1px 0 rgb(255 255 255 / 0.25),
+        0 8px 18px -8px rgb(11 117 81 / 0.65);
+    transition: transform 0.15s, box-shadow 0.2s, filter 0.2s;
+}
+.portal :is(a, button).bg-primary-500:hover {
+    filter: brightness(1.06) saturate(1.05);
+    transform: translateY(-1px);
+    box-shadow:
+        inset 0 1px 0 rgb(255 255 255 / 0.25),
+        0 12px 24px -10px rgb(11 117 81 / 0.75);
+}
+.portal :is(a, button).bg-primary-500:active {
+    transform: translateY(0) scale(0.98);
+}
+.portal :is(a, button).bg-primary-500:disabled {
+    filter: grayscale(0.4);
+    opacity: 0.6;
+    transform: none;
+    box-shadow: none;
+}
+
+/* Secondary (outlined) buttons/links pick up a glass fill. */
+.portal :is(a, button).rounded-lg.border.border-border:not(.bg-canvas-raised) {
+    background-color: rgb(255 255 255 / 0.55);
+    transition: background-color 0.2s, border-color 0.2s, transform 0.15s;
+}
+.portal :is(a, button).rounded-lg.border.border-border:not(.bg-canvas-raised):hover {
+    background-color: rgb(255 255 255 / 0.9);
+    border-color: var(--color-primary-200);
+}
+
+/* Highlighter - a lime marker stroke behind a word or figure. */
+.portal .hl {
+    background-image: linear-gradient(104deg, transparent 0.4em, rgb(198 236 114 / 0.75) 0.5em, rgb(198 236 114 / 0.45) 92%, transparent 98%);
+    background-size: 100% 0.5em;
+    background-position: 0 88%;
+    background-repeat: no-repeat;
+    padding: 0 0.15em;
+    border-radius: 0.2em;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+}
+
+/* A highlighted row/card edge for things that need action. */
+.portal .hl-edge {
+    box-shadow: inset 3px 0 0 var(--color-lime-400);
+    background-color: rgb(198 236 114 / 0.10);
+}
+
+/* Shimmer for empty/loading placeholders. */
+.portal .shimmer {
+    background-image: linear-gradient(90deg, rgb(11 117 81 / 0.05) 25%, rgb(11 117 81 / 0.12) 37%, rgb(11 117 81 / 0.05) 63%);
+    background-size: 400% 100%;
+    animation: portal-shimmer 1.4s ease infinite;
+}
+
+/* Revenue columns grow up from the baseline each time their panel shows. */
+@keyframes portal-bar-grow {
+    from { transform: scaleY(0); }
+    to { transform: scaleY(1); }
+}
+.portal .revenue-bar {
+    transform-origin: bottom;
+    animation: portal-bar-grow 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+/* Horizontal bars (analytics) grow out from the baseline the same way. */
+@keyframes portal-bar-grow-x {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(1); }
+}
+.portal .bar-grow-x {
+    transform-origin: left;
+    animation: portal-bar-grow-x 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+}
+
+/* Analytics drill-down sheet: slides in from the right. */
+.portal .sheet-panel {
+    background-color: rgb(250 253 251 / 0.97);
+    background-image: linear-gradient(170deg, rgb(255 255 255 / 0.85), rgb(233 247 240 / 0.6));
+    box-shadow: -24px 0 60px -24px rgb(4 46 34 / 0.45), inset 1px 0 0 rgb(255 255 255 / 0.9);
+}
+
+/* --- Badges --------------------------------------------------------- */
+
+.portal .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    border-radius: 9999px;
+    padding: 0.2rem 0.6rem;
+    font-size: 0.72rem;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+    text-transform: capitalize;
+    border: 1px solid transparent;
+}
+.portal .badge-dot::before {
+    content: "";
+    width: 0.4rem;
+    height: 0.4rem;
+    border-radius: 9999px;
+    background-color: currentColor;
+}
+.portal .badge-live::before {
+    animation: portal-pulse-ring 1.8s ease-out infinite;
+}
+.portal .badge-emerald { background-color: var(--color-primary-50); color: var(--color-primary-700); border-color: var(--color-primary-100); }
+.portal .badge-forest { background-image: linear-gradient(135deg, var(--color-primary-500), var(--color-primary-700)); color: #fff; }
+.portal .badge-mint { background-color: var(--color-mint-50); color: var(--color-mint-600); border-color: var(--color-mint-100); }
+.portal .badge-lime { background-color: var(--color-lime-100); color: var(--color-lime-600); border-color: var(--color-lime-200); }
+.portal .badge-amber { background-color: var(--color-honey-50); color: var(--color-honey-600); border-color: var(--color-honey-100); }
+.portal .badge-red { background-color: var(--color-danger-50); color: var(--color-danger-600); border-color: var(--color-danger-100); }
+.portal .badge-sage { background-color: var(--color-sage-50); color: var(--color-sage-600); border-color: var(--color-sage-100); }
+
+/* Sentence-case labels ("Out of stock", "Walk-in") keep their casing. */
+.portal .badge.badge-plain {
+    text-transform: none;
+}
+
+/* Small count pill - nav items, tabs, header. */
+.portal .count-badge {
+    display: inline-flex;
+    min-width: 1.35rem;
+    height: 1.35rem;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9999px;
+    padding: 0 0.4rem;
+    font-size: 0.68rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    background-image: linear-gradient(135deg, var(--color-lime-300), var(--color-lime-400));
+    color: var(--color-forest-900);
+    box-shadow: 0 4px 10px -4px rgb(94 138 18 / 0.6);
+}
+.portal .count-badge-live {
+    animation: portal-pulse-ring 2s ease-out infinite;
+}
+.portal .count-badge-muted {
+    background-image: none;
+    background-color: rgb(11 117 81 / 0.1);
+    color: var(--color-primary-700);
+    box-shadow: none;
+}
+
+/* --- Segmented tabs (see components/portal/tabs) -------------------- */
+
+.portal .tabbar {
+    position: relative;
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    padding: 0.3rem;
+    border-radius: 0.95rem;
+    background-color: rgb(255 255 255 / 0.5);
+    border: 1px solid rgb(255 255 255 / 0.85);
+    box-shadow: inset 0 1px 2px rgb(4 46 34 / 0.06), 0 8px 24px -16px rgb(4 46 34 / 0.25);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+}
+.portal .tabbar-indicator {
+    position: absolute;
+    top: 0.3rem;
+    bottom: 0.3rem;
+    left: 0.3rem;
+    border-radius: 0.7rem;
+    background-image: linear-gradient(135deg, var(--color-primary-500), var(--color-primary-700));
+    box-shadow: 0 10px 22px -10px rgb(11 117 81 / 0.8), inset 0 1px 0 rgb(255 255 255 / 0.2);
+    transition: transform 0.4s cubic-bezier(0.3, 0.8, 0.2, 1);
+}
+.portal .tabbar-tab {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 0.7rem;
+    padding: 0.6rem 1rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--color-ink-muted);
+    transition: color 0.3s;
+}
+.portal .tabbar-tab:hover {
+    color: var(--color-primary-700);
+}
+.portal .tabbar-tab[aria-selected="true"] {
+    color: #fff;
+}
+.portal .tabbar-tab[aria-selected="true"] .count-badge-muted {
+    background-color: rgb(255 255 255 / 0.2);
+    color: #fff;
+}
+
+/* --- Sidebar -------------------------------------------------------- */
+
+.portal .sidebar-surface {
+    background:
+        radial-gradient(20rem 16rem at 0% 0%, rgb(51 178 126 / 0.35), transparent 70%),
+        radial-gradient(18rem 18rem at 100% 100%, rgb(169 218 69 / 0.16), transparent 70%),
+        linear-gradient(180deg, var(--color-forest-800), var(--color-forest-950));
+}
+.portal .nav-link {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    border-radius: 0.7rem;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: rgb(255 255 255 / 0.72);
+    transition: background-color 0.2s, color 0.2s, transform 0.2s;
+}
+.portal .nav-link:hover {
+    background-color: rgb(255 255 255 / 0.07);
+    color: #fff;
+    transform: translateX(2px);
+}
+.portal .nav-link[aria-current="page"] {
+    background-image: linear-gradient(100deg, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0.05));
+    color: #fff;
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 8px 20px -12px rgb(0 0 0 / 0.6);
+}
+.portal .nav-link[aria-current="page"]::before {
+    content: "";
+    position: absolute;
+    left: -0.75rem;
+    top: 22%;
+    bottom: 22%;
+    width: 4px;
+    border-radius: 0 4px 4px 0;
+    background-color: var(--color-lime-300);
+    box-shadow: 0 0 12px rgb(198 236 114 / 0.8);
+}
+.portal .nav-link svg {
+    flex-shrink: 0;
+    opacity: 0.8;
+}
+.portal .nav-link[aria-current="page"] svg {
+    opacity: 1;
+    color: var(--color-lime-300);
+}
+.portal .nav-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(255 255 255 / 0.18) transparent;
+}
+
+/* --- Header --------------------------------------------------------- */
+
+.portal .header-glass {
+    background-color: rgb(255 255 255 / 0.55);
+    border-bottom: 1px solid rgb(255 255 255 / 0.8);
+    box-shadow: 0 10px 30px -22px rgb(4 46 34 / 0.35);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    backdrop-filter: blur(18px) saturate(160%);
+}
+
+/* --- Pagination (Laravel's default Tailwind paginator markup) ------- */
+
+.portal nav[aria-label="Pagination Navigation"] .shadow-sm {
+    box-shadow: 0 8px 20px -14px rgb(4 46 34 / 0.35);
+}
+.portal nav[aria-label="Pagination Navigation"] .bg-white {
+    background-color: rgb(255 255 255 / 0.6);
+    border-color: rgb(255 255 255 / 0.85);
+    transition: background-color 0.2s, color 0.2s;
+}
+.portal nav[aria-label="Pagination Navigation"] a.bg-white:hover {
+    background-color: #fff;
+    color: var(--color-primary-700);
+}
+.portal nav[aria-label="Pagination Navigation"] [aria-current="page"] > span {
+    background-image: linear-gradient(135deg, var(--color-primary-500), var(--color-primary-700));
+    border-color: transparent;
+    color: #fff;
+}
+
+/* --- Form controls (base defaults - utilities on a field still win) - */
+
+@layer base {
+    .portal input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="hidden"]),
+    .portal select,
+    .portal textarea {
+        background-color: rgb(255 255 255 / 0.8);
+        transition: border-color 0.2s, box-shadow 0.2s, background-color 0.2s;
+    }
+    .portal input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):focus,
+    .portal select:focus,
+    .portal textarea:focus {
+        background-color: #fff;
+        border-color: var(--color-primary-400);
+        box-shadow: 0 0 0 4px rgb(15 145 99 / 0.14);
+        outline: none;
+    }
+    .portal input[type="date"]::-webkit-calendar-picker-indicator {
+        cursor: pointer;
+        opacity: 0.6;
+        filter: invert(33%) sepia(60%) saturate(600%) hue-rotate(115deg);
     }
 }
 

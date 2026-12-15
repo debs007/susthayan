@@ -1,6 +1,14 @@
 <div class="mx-auto flex min-h-[70vh] max-w-md flex-col justify-center px-6 py-16">
-    <p class="font-display text-3xl font-semibold text-forest">Susthayan</p>
-    <h1 class="mt-6 font-display text-2xl font-medium text-ink">
+    <div class="relative">
+    <span class="pointer-events-none absolute -inset-6 -z-10 rounded-[2.5rem] bg-[conic-gradient(from_120deg,rgb(195_236_122/0.5),rgb(139_232_188/0.45),rgb(42_154_108/0.35),rgb(195_236_122/0.5))] opacity-60 blur-3xl" aria-hidden="true"></span>
+    <div class="sf-glass rounded-3xl border p-8 sm:p-10">
+    <div class="flex items-center gap-2.5">
+        <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-lime via-leaf-500 to-forest text-white shadow-lg shadow-forest/25">
+            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3.5c4.8 2.6 7 6.3 6.5 10.3-.4 3.4-3 6-6.5 6.7-3.5-.7-6.1-3.3-6.5-6.7-.5-4 1.7-7.7 6.5-10.3Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" /><path d="M12 9v7M8.5 12.5h7" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" /></svg>
+        </span>
+        <p class="font-display text-2xl font-semibold text-forest">Susthayan</p>
+    </div>
+    <h1 class="mt-7 font-display text-2xl font-medium text-ink" wire:key="login-title-{{ $step }}">
         {{ $step === 'mobile' ? 'Log in or sign up' : 'Enter the code we sent you' }}
     </h1>
     <p class="mt-2 text-sm text-ink-soft">
@@ -12,20 +20,20 @@
     </p>
 
     @if ($errorMessage)
-        <p class="mt-6 rounded-lg bg-danger/10 px-4 py-3 text-sm text-danger">{{ $errorMessage }}</p>
+        <p class="sf-pop-in mt-6 rounded-xl border border-danger/20 bg-danger/10 px-4 py-3 text-sm text-danger">{{ $errorMessage }}</p>
     @endif
 
     @if ($step === 'mobile')
-        <form wire:submit="requestOtp" class="mt-8 space-y-4">
-            <div class="flex items-center rounded-xl border border-line px-4 py-3 focus-within:border-brand">
-                <span class="mr-2 text-sm text-ink-soft">+91</span>
+        <form wire:submit="requestOtp" class="mt-8 space-y-4" wire:key="login-mobile">
+            <div class="flex items-center rounded-xl border border-line bg-white/75 px-4 py-3 transition focus-within:border-leaf-300 focus-within:bg-white focus-within:shadow-[0_0_0_4px_rgb(42_154_108/0.14)]">
+                <span class="mr-2 rounded-md bg-leaf-50 px-1.5 py-0.5 text-sm font-semibold text-leaf-700">+91</span>
                 <input
                     wire:model="mobile"
                     type="tel"
                     inputmode="numeric"
                     maxlength="10"
                     placeholder="10-digit mobile number"
-                    class="w-full bg-transparent text-sm outline-none"
+                    class="w-full !bg-transparent text-sm outline-none !shadow-none"
                     autofocus
                 >
             </div>
@@ -37,13 +45,13 @@
             </button>
         </form>
     @else
-        <form wire:submit="verifyOtp" class="mt-8 space-y-4">
+        <form wire:submit="verifyOtp" class="sf-pop-in mt-8 space-y-4" wire:key="login-otp">
             <input
                 wire:model="code"
                 type="text"
                 inputmode="numeric"
                 placeholder="Enter OTP"
-                class="w-full rounded-xl border border-line px-4 py-3 text-center text-lg tracking-[0.3em] outline-none focus:border-brand"
+                class="w-full rounded-xl border border-line px-4 py-3 text-center font-display text-2xl tracking-[0.5em] outline-none focus:border-leaf-300"
                 autofocus
             >
             @error('code') <p class="text-sm text-danger">{{ $message }}</p> @enderror
@@ -65,4 +73,6 @@
             </button>
         </form>
     @endif
+    </div>
+    </div>
 </div>

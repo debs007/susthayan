@@ -3,6 +3,7 @@
 namespace App\Services\Inventory;
 
 use App\Exceptions\InsufficientStockException;
+use App\Models\Franchise;
 use App\Models\GoodsReceiptItem;
 use App\Models\Inventory;
 use App\Models\Order;
@@ -20,12 +21,49 @@ use Illuminate\Support\Facades\DB;
  * fulfillment (picks batches for real and creates the OrderItemBatch
  * trail) -> release() if a reserved order is cancelled/refunded before
  * fulfillment.
+ *
+ * What stock means depends on the store's type (Franchise::TYPE_*):
+ *  - standard:    all of the above, strictly - a shortfall at dispatch
+ *                 blocks it.
+ *  - super:       shelves are always full. available() reports UNLIMITED,
+ *                 nothing is reserved, nothing is deducted.
+ *  - head_office: real stock, reserved and deducted like a franchise, but
+ *                 a shortfall never blocks - it ships what it has and the
+ *                 rest is simply not taken from stock (stock can't go
+ *                 negative).
  */
 class StockService
 {
-    /** Physically present minus already-reserved, summed across every batch. */
+    /** What available() reports for a super franchise - "always in stock". */
+    public const int UNLIMITED = 99999;
+
+    /** @var array<int, string> franchise id => type, looked up once per franchise */
+    private array $types = [];
+
+    private function typeOf(int $franchiseId): string
+    {
+        return $this->types[$franchiseId] ??= (string) (Franchise::whereKey($franchiseId)->value('type') ?? Franchise::TYPE_STANDARD);
+    }
+
+    /** Super franchises: every catalogue product is always in stock. */
+    public function isUnlimited(int $franchiseId): bool
+    {
+        return $this->typeOf($franchiseId) === Franchise::TYPE_SUPER;
+    }
+
+    /** Only standard franchises are held to their stock; super and head office orders are never blocked by it. */
+    public function isStockLimited(int $franchiseId): bool
+    {
+        return $this->typeOf($franchiseId) === Franchise::TYPE_STANDARD;
+    }
+
+    /** Physically present minus already-reserved, summed across every batch (UNLIMITED for a super franchise). */
     public function available(int $franchiseId, int $productId): int
     {
+        if ($this->isUnlimited($franchiseId)) {
+            return self::UNLIMITED;
+        }
+
         return (int) Inventory::where('franchise_id', $franchiseId)
             ->where('product_id', $productId)
             ->selectRaw('COALESCE(SUM(quantity - reserved_quantity), 0) as total')
@@ -92,7 +130,13 @@ class StockService
     {
         DB::transaction(function () use ($order) {
             foreach ($order->items as $item) {
-                $this->reserveQuantity($order->franchise_id, $item->product_id, $item->quantity);
+                $reserved = $this->reserveQuantity($order->franchise_id, $item->product_id, $item->quantity);
+
+                // Recorded per line so a later release (cancel, refund,
+                // reassignment) gives back exactly what this order holds.
+                if ($reserved > 0) {
+                    $item->increment('reserved_quantity', $reserved);
+                }
             }
         });
     }
@@ -102,7 +146,7 @@ class StockService
     {
         DB::transaction(function () use ($order) {
             foreach ($order->items as $item) {
-                $this->releaseQuantity($order->franchise_id, $item->product_id, $item->quantity);
+                $this->releaseItemReservation($order->franchise_id, $item);
             }
         });
     }
@@ -110,7 +154,16 @@ class StockService
     /** Same as releaseForOrder but for a single line - used by partial refunds. */
     public function releaseForItem(int $franchiseId, OrderItem $item): void
     {
-        DB::transaction(fn () => $this->releaseQuantity($franchiseId, $item->product_id, $item->quantity));
+        DB::transaction(fn () => $this->releaseItemReservation($franchiseId, $item));
+    }
+
+    /** Gives back only what this line actually reserved, then clears it. */
+    private function releaseItemReservation(int $franchiseId, OrderItem $item): void
+    {
+        if ($item->reserved_quantity > 0) {
+            $this->releaseQuantity($franchiseId, $item->product_id, $item->reserved_quantity);
+            $item->update(['reserved_quantity' => 0]);
+        }
     }
 
     /**
@@ -135,11 +188,26 @@ class StockService
      * expected and normal, not an error to unwind the whole assignment
      * over - the franchise's own order view is what surfaces it.
      */
-    private function reserveQuantity(int $franchiseId, int $productId, int $quantity): void
+    private function reserveQuantity(int $franchiseId, int $productId, int $quantity): int
     {
+        // Nothing to hold back on shelves that never run out.
+        if ($this->isUnlimited($franchiseId)) {
+            return 0;
+        }
+
         $batches = Inventory::fefoFor($franchiseId, $productId)->lockForUpdate()->get();
 
-        $remaining = $quantity;
+        // Never reserve past what the store has free in aggregate. A
+        // reservation isn't pinned to a batch, so after a shipment one batch
+        // can briefly hold more reserved than it has on hand while another
+        // looks fully free - per-batch numbers alone would over-reserve.
+        $free = (int) Inventory::where('franchise_id', $franchiseId)
+            ->where('product_id', $productId)
+            ->selectRaw('COALESCE(SUM(quantity), 0) - COALESCE(SUM(reserved_quantity), 0) as free')
+            ->value('free');
+
+        $wanted = min($quantity, max($free, 0));
+        $remaining = $wanted;
 
         foreach ($batches as $batch) {
             if ($remaining <= 0) {
@@ -152,6 +220,8 @@ class StockService
                 $remaining -= $take;
             }
         }
+
+        return $wanted - $remaining;
     }
 
     private function releaseQuantity(int $franchiseId, int $productId, int $quantity): void
@@ -181,6 +251,13 @@ class StockService
 
     private function deductFefo(int $franchiseId, OrderItem $item): void
     {
+        // Super franchise: stock is never counted, so nothing leaves it.
+        if ($this->isUnlimited($franchiseId)) {
+            $this->releaseItemReservation($franchiseId, $item);
+
+            return;
+        }
+
         $batches = Inventory::where('franchise_id', $franchiseId)
             ->where('product_id', $item->product_id)
             ->where('quantity', '>', 0)
@@ -202,10 +279,6 @@ class StockService
             }
 
             $batch->decrement('quantity', $take);
-            // The reservation was already held against this batch's aggregate
-            // pool; cap at what's actually left reserved so this can't go negative
-            // if reserve() happened to land on a different batch mix.
-            $batch->decrement('reserved_quantity', min($take, $batch->reserved_quantity));
 
             OrderItemBatch::create([
                 'order_item_id' => $item->id,
@@ -217,9 +290,19 @@ class StockService
             $remaining -= $take;
         }
 
-        if ($remaining > 0) {
+        // Only a standard franchise is blocked by a shortfall. The head
+        // office ships regardless - it takes what it has from stock and
+        // the rest isn't deducted (stock never goes negative).
+        if ($remaining > 0 && $this->isStockLimited($franchiseId)) {
             throw new InsufficientStockException($item->product_id, $item->quantity, $item->quantity - $remaining);
         }
+
+        // Stock has physically left, so this line's reservation is done.
+        // Releasing exactly what it held (rather than decrementing the
+        // batches it happened to ship from) keeps other orders'
+        // reservations intact - including for POS sales, which never
+        // reserved anything.
+        $this->releaseItemReservation($franchiseId, $item);
 
         $item->update(['inventory_id' => $primaryInventoryId]);
     }

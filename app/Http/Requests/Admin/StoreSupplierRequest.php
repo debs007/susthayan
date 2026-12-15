@@ -24,6 +24,7 @@ class StoreSupplierRequest extends FormRequest
             'contact_person' => ['nullable', 'string', 'max:255'],
             'phone' => ['nullable', 'string', 'max:15'],
             'email' => ['nullable', 'email', 'max:255'],
+            'is_super' => ['sometimes', 'boolean'],
         ];
     }
 }

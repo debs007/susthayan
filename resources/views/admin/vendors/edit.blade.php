@@ -41,6 +41,9 @@
                     <x-form.checkbox name="is_active" label="Active" :checked="$supplier->is_active" />
                 </div>
             </div>
+            <div class="mt-5 rounded-xl border border-lime-200 bg-lime-100/40 p-4">
+                <x-form.checkbox name="is_super" label="Super supplier" hint="A real-life supplier the head office buys from. Only head office purchase orders can go to it - franchises keep ordering from regular suppliers." :checked="$supplier->is_super" />
+            </div>
         </div>
 
         <div>

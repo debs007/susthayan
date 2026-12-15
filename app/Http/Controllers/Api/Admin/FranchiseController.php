@@ -19,7 +19,7 @@ class FranchiseController extends Controller
     public function index(): AnonymousResourceCollection
     {
         return JsonResource::collection(
-            Franchise::orderBy('name')->get([
+            Franchise::operational()->orderBy('name')->get([
                 'id', 'name', 'city', 'status', 'commission_percentage', 'bank_account_number',
             ])
         );
@@ -28,24 +28,32 @@ class FranchiseController extends Controller
     public function store(CreateFranchiseRequest $request): JsonResponse
     {
         $franchise = Franchise::create([
-            ...$request->validated(),
+            ...$request->safe()->except('service_pincodes'),
             'slug' => $this->uniqueSlug(Franchise::class, $request->validated('name')),
             'status' => 'active',
         ]);
 
-        return response()->json(['franchise' => $franchise], 201);
+        if ($request->has('service_pincodes')) {
+            $franchise->syncServicePincodes($request->validated('service_pincodes', []));
+        }
+
+        return response()->json(['franchise' => $franchise->load('servicePincodes')], 201);
     }
 
     public function show(Franchise $franchise): JsonResponse
     {
-        return response()->json(['franchise' => $franchise]);
+        return response()->json(['franchise' => $franchise->load('servicePincodes')]);
     }
 
     public function update(UpdateFranchiseRequest $request, Franchise $franchise): JsonResponse
     {
-        $franchise->update($request->validated());
+        $franchise->update($request->safe()->except('service_pincodes'));
 
-        return response()->json(['franchise' => $franchise->fresh()]);
+        if ($request->has('service_pincodes')) {
+            $franchise->syncServicePincodes($request->validated('service_pincodes', []));
+        }
+
+        return response()->json(['franchise' => $franchise->fresh('servicePincodes')]);
     }
 
     public function updateBankDetails(UpdateFranchiseBankDetailsRequest $request, Franchise $franchise): JsonResponse

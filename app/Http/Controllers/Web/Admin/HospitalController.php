@@ -20,7 +20,7 @@ class HospitalController extends Controller
 
     public function create(): View
     {
-        $franchises = Franchise::where('status', 'active')->orderBy('name')->get(['id', 'name']);
+        $franchises = Franchise::operational()->where('status', 'active')->orderBy('name')->get(['id', 'name']);
 
         return view('admin.hospitals.create', compact('franchises'));
     }
