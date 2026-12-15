@@ -4,6 +4,7 @@ namespace App\Livewire\Storefront;
 
 use App\Exceptions\PrescriptionRequiredException;
 use App\Livewire\Storefront\Concerns\HandlesRazorpayPayment;
+use App\Http\Middleware\CaptureAdAttribution;
 use App\Models\Cart;
 use App\Models\Prescription;
 use App\Services\Orders\CheckoutService;
@@ -83,6 +84,11 @@ class CheckoutPage extends Component
 
         try {
             $order = $checkout->placeOrder($user, $cart, 'delivery', $this->selectedAddressId);
+
+            // Credit the order to the ad that brought this visitor, if any.
+            if ($attribution = CaptureAdAttribution::forOrder(request())) {
+                $order->forceFill($attribution)->save();
+            }
         } catch (PrescriptionRequiredException $e) {
             $this->needsApprovedPrescription = true;
             $this->errorMessage = 'This order needs an approved prescription before it can be placed.';

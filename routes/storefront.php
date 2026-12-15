@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\Web\Storefront\CategoryController;
+use App\Http\Controllers\Web\Storefront\SitemapController;
+use App\Http\Middleware\CaptureAdAttribution;
 use App\Http\Controllers\Web\Storefront\HealthArticleController;
 use App\Http\Controllers\Web\Storefront\OfferController;
 use App\Http\Controllers\Web\Storefront\OrderConfirmationController;
@@ -26,7 +28,9 @@ use Illuminate\Support\Facades\Route;
 | different flow from this OTP-based customer one), and that's a real,
 | currently-used staff URL this shouldn't disturb.
 */
-Route::name('storefront.')->group(function () {
+// CaptureAdAttribution: remembers which ad link a visitor arrived through,
+// so their order can be credited to that campaign (Marketing → Campaigns).
+Route::name('storefront.')->middleware(CaptureAdAttribution::class)->group(function () {
     Route::get('/account/login', Login::class)->name('login');
 
     Route::get('/categories', [CategoryController::class, 'index'])->name('categories');
@@ -49,3 +53,7 @@ Route::name('storefront.')->group(function () {
         Route::get('/health-records', HealthRecordsPage::class)->name('health-records');
     });
 });
+
+// For search engines: every product/category page, and crawl rules.
+Route::get('/sitemap.xml', [SitemapController::class, 'sitemap'])->name('storefront.sitemap');
+Route::get('/robots.txt', [SitemapController::class, 'robots'])->name('storefront.robots');

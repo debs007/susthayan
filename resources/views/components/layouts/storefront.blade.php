@@ -6,6 +6,23 @@
     <meta name="theme-color" content="#0A4A38">
     <title>{{ $title ?? 'Susthayan - Your Health, Our Priority' }}</title>
     <meta name="description" content="{{ $description ?? 'Genuine medicines, at-home lab tests, and verified doctor appointments, delivered.' }}">
+    {{-- Search & sharing: one canonical address per page, link previews,
+         and the site-ownership codes set in admin (Marketing → Connections). --}}
+    @php $canonicalUrl = $canonical ?? url()->current(); @endphp
+    <link rel="canonical" href="{{ $canonicalUrl }}">
+    <meta property="og:site_name" content="{{ config('app.name', 'Susthayan') }}">
+    <meta property="og:type" content="{{ $ogType ?? 'website' }}">
+    <meta property="og:title" content="{{ $title ?? 'Susthayan - Your Health, Our Priority' }}">
+    <meta property="og:description" content="{{ $description ?? 'Genuine medicines, at-home lab tests, and verified doctor appointments, delivered.' }}">
+    <meta property="og:url" content="{{ $canonicalUrl }}">
+    @isset($ogImage)
+        <meta property="og:image" content="{{ $ogImage }}">
+    @endisset
+    <meta name="twitter:card" content="{{ isset($ogImage) ? 'summary_large_image' : 'summary' }}">
+    @foreach (\App\Services\Marketing\VerificationTags::all() as $metaName => $metaContent)
+        <meta name="{{ $metaName }}" content="{{ $metaContent }}">
+    @endforeach
+    {{ $head ?? '' }}
     {{-- Marks the page for the motion layer before first paint, so content
          waiting to reveal never flashes in and out. If storefront.js never
          arrives (blocked, failed), the fallback removes the mark and

@@ -707,6 +707,41 @@
         </section>
 
         {{-- ============================================================ --}}
+        {{-- Search & web - loaded from Google the first time it's opened   --}}
+        {{-- ============================================================ --}}
+        <section
+            x-show="tab === 'search'" @if ($tab !== 'search') x-cloak @endif
+            x-data="{
+                loaded: false, loading: false, failed: false, html: '',
+                async load(refresh) {
+                    this.loading = true; this.failed = false;
+                    try {
+                        const url = new URL(@js(route('admin.analytics.search', $q)), window.location.origin);
+                        if (refresh) url.searchParams.set('refresh', '1');
+                        const res = await fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'text/html' } });
+                        if (!res.ok) throw new Error(res.status);
+                        this.html = await res.text();
+                        this.loaded = true;
+                    } catch (e) { this.failed = true; }
+                    this.loading = false;
+                },
+            }"
+            x-effect="if (tab === 'search' && !loaded && !loading && !failed) load(false)"
+        >
+            <div x-show="loading && !loaded" class="space-y-4" aria-live="polite">
+                <span class="sr-only">Loading search data…</span>
+                <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                    <div class="shimmer h-28 rounded-xl"></div><div class="shimmer h-28 rounded-xl"></div><div class="shimmer h-28 rounded-xl"></div><div class="shimmer h-28 rounded-xl"></div>
+                </div>
+                <div class="shimmer h-64 rounded-xl"></div>
+            </div>
+            <div x-show="failed" x-cloak class="rounded-xl border border-danger-200 bg-danger-50 px-4 py-3 text-sm text-danger-700">
+                Couldn't load search data. <button type="button" class="font-semibold underline" @click="load(false)">Try again</button>
+            </div>
+            <div x-show="loaded" :class="loading && 'opacity-60 transition'" x-html="html"></div>
+        </section>
+
+        {{-- ============================================================ --}}
         {{-- Drill-down sheet (teleported to <body> so the page's entrance  --}}
         {{-- animation can't trap the fixed panel)                          --}}
         {{-- ============================================================ --}}

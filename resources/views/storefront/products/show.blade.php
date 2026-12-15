@@ -1,4 +1,51 @@
-<x-layouts.storefront :title="$product->name.' - Susthayan'">
+@php
+    // Search-result details: description, link-preview image, and Product
+    // structured data (price, availability, brand) for Google.
+    $seoPrice = $product->resolved_price;
+    $seoDescription = \Illuminate\Support\Str::limit(trim(strip_tags((string) $product->description)) ?: trim(
+        $product->name.($product->salt_composition ? ' ('.$product->salt_composition.')' : '').($product->manufacturer ? ' by '.$product->manufacturer : '')
+        .' - order online from '.config('app.name', 'Susthayan').' with home delivery.'
+    ), 155, '…');
+    $seoSchema = array_filter([
+        '@context' => 'https://schema.org',
+        '@type' => 'Product',
+        'name' => $product->name,
+        'description' => $seoDescription,
+        'image' => $product->image_url ?: null,
+        'sku' => (string) $product->id,
+        'gtin13' => preg_match('/^\d{13}$/', (string) $product->barcode) ? $product->barcode : null,
+        'brand' => $product->brand ? ['@type' => 'Brand', 'name' => $product->brand->name] : null,
+        'category' => $product->category?->name,
+        'offers' => $seoPrice ? [
+            '@type' => 'Offer',
+            'url' => route('storefront.products.show', $product),
+            'priceCurrency' => 'INR',
+            'price' => number_format((float) $seoPrice->selling_price, 2, '.', ''),
+            'availability' => ($product->resolved_stock ?? 0) > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+            'itemCondition' => 'https://schema.org/NewCondition',
+        ] : null,
+    ]);
+    $seoBreadcrumbs = [
+        '@context' => 'https://schema.org',
+        '@type' => 'BreadcrumbList',
+        'itemListElement' => array_values(array_filter([
+            ['@type' => 'ListItem', 'position' => 1, 'name' => 'Shop', 'item' => route('storefront.categories')],
+            $product->category ? ['@type' => 'ListItem', 'position' => 2, 'name' => $product->category->name, 'item' => route('storefront.products.index', ['category_id' => $product->category_id])] : null,
+            ['@type' => 'ListItem', 'position' => $product->category ? 3 : 2, 'name' => $product->name],
+        ])),
+    ];
+@endphp
+<x-layouts.storefront
+    :title="$product->name.' - Susthayan'"
+    :description="$seoDescription"
+    :canonical="route('storefront.products.show', $product)"
+    og-type="product"
+    :og-image="$product->image_url ?: null"
+>
+    <x-slot:head>
+        <script type="application/ld+json">{!! json_encode($seoSchema, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) !!}</script>
+        <script type="application/ld+json">{!! json_encode($seoBreadcrumbs, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) !!}</script>
+    </x-slot:head>
     @php
         $price = $product->resolved_price;
         $hasDiscount = $price && (float) $price->mrp > (float) $price->selling_price;

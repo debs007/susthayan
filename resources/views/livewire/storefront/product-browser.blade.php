@@ -59,6 +59,9 @@
                 <label class="sf-option text-sm text-ink-soft">
                     <input type="checkbox" wire:model.live="prescription_only" class="rounded"> Prescription required
                 </label>
+                <label class="sf-option text-sm text-ink-soft">
+                    <input type="checkbox" wire:model.live="otc_only" class="rounded"> No prescription needed
+                </label>
             </div>
         </aside>
 
@@ -74,7 +77,7 @@
             <div class="relative">
                 <div
                     wire:loading.class="opacity-60 saturate-50 scale-[0.995]"
-                    wire:target="search,category_id,brand_id,prescription_only,sort"
+                    wire:target="search,category_id,brand_id,prescription_only,otc_only,sort"
                     class="sf-reveal grid grid-cols-2 gap-4 transition duration-300 sm:grid-cols-3"
                 >
                     @forelse ($products as $product)

@@ -35,6 +35,10 @@
             ['label' => 'Head office stock', 'route' => 'admin.head-office.stock', 'active' => 'admin.head-office.stock', 'live' => true, 'icon' => 'box'],
             ['label' => 'Head office POs', 'route' => 'admin.head-office.purchase-orders.index', 'active' => 'admin.head-office.purchase-orders.*', 'live' => true, 'icon' => 'truck', 'badge' => 'head_office_pos'],
         ],
+        'Marketing' => [
+            ['label' => 'Ad campaigns', 'route' => 'admin.marketing.campaigns.index', 'active' => 'admin.marketing.campaigns.*', 'live' => true, 'icon' => 'megaphone'],
+            ['label' => 'Connections', 'route' => 'admin.marketing.connections.index', 'active' => 'admin.marketing.connections.*', 'live' => true, 'icon' => 'plug'],
+        ],
         'Admin' => [
             ['label' => 'Franchises', 'route' => 'admin.franchises.index', 'active' => 'admin.franchises.*', 'live' => true, 'icon' => 'store'],
             ['label' => 'Catalogue', 'route' => 'admin.products.index', 'active' => 'admin.products.*|admin.categories.*', 'live' => true, 'icon' => 'box'],
@@ -70,12 +74,14 @@
         ));
     }
 
-    // The head office counter sells - that's for a Super Admin, not an Accountant.
+    // The head office counter sells and Marketing spends money - both are
+    // for a Super Admin, not an Accountant.
     if ($isAdminPortal && ! $user->hasRole('Super Admin')) {
         $adminNav['Operations'] = array_values(array_filter(
             $adminNav['Operations'],
             fn ($item) => $item['route'] !== 'admin.pos.index'
         ));
+        unset($adminNav['Marketing']);
     }
 
     $navSections = $isAdminPortal ? $adminNav : $franchiseNav;
@@ -101,6 +107,8 @@
         'stethoscope' => 'M6 3v5a4 4 0 0 0 8 0V3m-4 9v3a5 5 0 0 0 10 0v-2m0-2a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z',
         'chart' => 'M4 20V10m6 10V4m6 16v-7m6 7H2',
         'trend' => 'M3 17l6-6 4 4 8-8m-5 0h5v5',
+        'megaphone' => 'M3 10v4a1 1 0 0 0 1 1h3l6 4V5L7 9H4a1 1 0 0 0-1 1Zm14-2a5 5 0 0 1 0 8m2.5-11a9 9 0 0 1 0 14',
+        'plug' => 'M9 3v4m6-4v4M6 7h12v3a6 6 0 0 1-12 0V7Zm6 9v5',
         'users' => 'M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm13 9v-1a4 4 0 0 0-3-3.87M16 4.13a3 3 0 0 1 0 5.75',
         'chat' => 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z',
         'calendar' => 'M4 6a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v14H4V6Zm0 4h16M8 3v4m8-4v4',

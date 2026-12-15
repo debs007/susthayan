@@ -35,6 +35,10 @@ class ProductBrowser extends Component
     #[Url(history: true)]
     public bool $prescription_only = false;
 
+    /** Over-the-counter only - what ad links open, since prescription items can't be advertised. */
+    #[Url(as: 'otc', history: true)]
+    public bool $otc_only = false;
+
     #[Url(history: true)]
     public string $sort = 'latest';
 
@@ -48,7 +52,7 @@ class ProductBrowser extends Component
 
     public function clearFilters(): void
     {
-        $this->reset(['category_id', 'brand_id', 'prescription_only']);
+        $this->reset(['category_id', 'brand_id', 'prescription_only', 'otc_only']);
         $this->resetPage();
     }
 
@@ -73,6 +77,10 @@ class ProductBrowser extends Component
             $query->where('prescription_required', true);
         }
 
+        if ($this->otc_only) {
+            $query->where('prescription_required', false);
+        }
+
         $query->when($this->sort === 'name', fn ($q) => $q->orderBy('name'))
             ->when($this->sort === 'latest', fn ($q) => $q->latest('id'));
 
@@ -84,7 +92,16 @@ class ProductBrowser extends Component
         $categories = Category::where('is_active', true)->orderBy('name')->get();
         $brands = Brand::where('is_active', true)->orderBy('name')->get();
 
+        $category = $this->category_id ? $categories->firstWhere('id', $this->category_id) : null;
+
         return view('livewire.storefront.product-browser', compact('products', 'categories', 'brands'))
-            ->layout('components.layouts.storefront', ['title' => 'Shop - Susthayan']);
+            ->layout('components.layouts.storefront', [
+                'title' => ($category ? $category->name.' - ' : '').'Shop - '.config('app.name', 'Susthayan'),
+                'description' => $category
+                    ? 'Buy '.$category->name.' online from '.config('app.name', 'Susthayan').'. Genuine products, home delivery.'
+                    : null,
+                // One canonical address per category, without sort/search noise.
+                'canonical' => route('storefront.products.index', array_filter(['category_id' => $this->category_id])),
+            ]);
     }
 }

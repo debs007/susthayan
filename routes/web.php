@@ -11,6 +11,8 @@ use App\Http\Controllers\Web\Admin\DashboardController as AdminDashboardControll
 use App\Http\Controllers\Web\Admin\NotificationController as AdminNotificationController;
 use App\Http\Controllers\Web\Admin\OrderController as AdminOrderController;
 use App\Http\Controllers\Web\Admin\AnalyticsController as AdminAnalyticsController;
+use App\Http\Controllers\Web\Admin\Marketing\CampaignController as AdCampaignController;
+use App\Http\Controllers\Web\Admin\Marketing\ConnectionController as MarketingConnectionController;
 use App\Http\Controllers\Web\Admin\HeadOfficePosController;
 use App\Http\Controllers\Web\Admin\HeadOfficePurchaseOrderController;
 use App\Http\Controllers\Web\Admin\HeadOfficeStockController;
@@ -68,7 +70,7 @@ use Illuminate\Support\Facades\Route;
 // below), so there's no longer a need to check who's visiting '/'.
 Route::get('/', function () {
     return app(\App\Http\Controllers\Web\Storefront\HomeController::class)();
-})->name('storefront.home');
+})->name('storefront.home')->middleware(\App\Http\Middleware\CaptureAdAttribution::class);
 
 // Staff-facing login lives under /sa/admin now, not the bare /login this
 // used to be - a deliberate, less-guessable entry point for the portal
@@ -301,8 +303,36 @@ Route::middleware('auth:web')->group(function () {
                 Route::post('/pos', [HeadOfficePosController::class, 'store'])->name('pos.store');
             });
 
+            // Marketing: Google / Facebook connections and ad campaigns.
+            Route::middleware('role:Super Admin')->prefix('marketing')->name('marketing.')->group(function () {
+                Route::get('/connections', [MarketingConnectionController::class, 'index'])->name('connections.index');
+                Route::post('/connections/website', [MarketingConnectionController::class, 'saveWebsite'])->name('connections.website');
+                Route::post('/connections/sitemap', [MarketingConnectionController::class, 'submitSitemap'])->name('connections.sitemap');
+                Route::whereIn('provider', ['google', 'meta'])->group(function () {
+                    Route::post('/connections/{provider}/keys', [MarketingConnectionController::class, 'saveKeys'])->name('connections.keys');
+                    Route::get('/connections/{provider}/connect', [MarketingConnectionController::class, 'connect'])->name('connections.connect');
+                    Route::get('/connections/{provider}/callback', [MarketingConnectionController::class, 'callback'])->name('connections.callback');
+                    Route::post('/connections/{provider}/accounts', [MarketingConnectionController::class, 'saveAccounts'])->name('connections.accounts');
+                    Route::post('/connections/{provider}/checks', [MarketingConnectionController::class, 'runChecks'])->name('connections.checks');
+                    Route::post('/connections/{provider}/disconnect', [MarketingConnectionController::class, 'disconnect'])->name('connections.disconnect');
+                });
+
+                Route::get('/campaigns', [AdCampaignController::class, 'index'])->name('campaigns.index');
+                Route::get('/campaigns/create', [AdCampaignController::class, 'create'])->name('campaigns.create');
+                Route::post('/campaigns', [AdCampaignController::class, 'store'])->name('campaigns.store');
+                Route::get('/campaigns/{campaign}', [AdCampaignController::class, 'show'])->name('campaigns.show');
+                Route::get('/campaigns/{campaign}/edit', [AdCampaignController::class, 'edit'])->name('campaigns.edit');
+                Route::put('/campaigns/{campaign}', [AdCampaignController::class, 'update'])->name('campaigns.update');
+                Route::post('/campaigns/{campaign}/publish', [AdCampaignController::class, 'publish'])->name('campaigns.publish');
+                Route::post('/campaigns/{campaign}/live', [AdCampaignController::class, 'goLive'])->name('campaigns.live');
+                Route::post('/campaigns/{campaign}/pause', [AdCampaignController::class, 'pause'])->name('campaigns.pause');
+                Route::post('/campaigns/{campaign}/sync', [AdCampaignController::class, 'sync'])->name('campaigns.sync');
+                Route::delete('/campaigns/{campaign}', [AdCampaignController::class, 'destroy'])->name('campaigns.destroy');
+            });
+
             // Sales & marketing analytics across head office and every franchise.
             Route::get('/analytics', [AdminAnalyticsController::class, 'index'])->name('analytics.index');
+            Route::get('/analytics/search', [AdminAnalyticsController::class, 'search'])->name('analytics.search');
             Route::get('/analytics/sheet', [AdminAnalyticsController::class, 'sheet'])->name('analytics.sheet');
             Route::get('/analytics/export/{section}', [AdminAnalyticsController::class, 'export'])->name('analytics.export');
 

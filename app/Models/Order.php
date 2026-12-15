@@ -22,6 +22,7 @@ class Order extends Model
         'subtotal_amount', 'discount_amount', 'tax_amount', 'delivery_charge',
         'total_amount', 'requires_prescription', 'confirmed_at', 'prepared_at',
         'out_for_delivery_at', 'delivered_at',
+        'utm_source', 'utm_medium', 'utm_campaign',
     ];
 
     protected $casts = [

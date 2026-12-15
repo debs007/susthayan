@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Web\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Franchise;
 use App\Services\Inventory\StockService;
+use App\Services\Marketing\SeoInsights;
 use App\Services\Reporting\AnalyticsFilters;
 use App\Services\Reporting\SalesAnalyticsService;
 use Illuminate\Http\Request;
@@ -29,6 +30,7 @@ class AnalyticsController extends Controller
         'customers' => 'Customers',
         'stock' => 'Stock alerts',
         'segments' => 'Segments',
+        'search' => 'Search & web',
     ];
 
     public function __construct(
@@ -64,6 +66,21 @@ class AnalyticsController extends Controller
             'segments' => $this->analytics->segments($filters, $dimension),
             'dimension' => $dimension,
             'dimensions' => SalesAnalyticsService::DIMENSIONS,
+        ]);
+    }
+
+    /**
+     * The "Search & web" tab, loaded when first opened - it calls Google,
+     * so it shouldn't slow the rest of the page down.
+     */
+    public function search(Request $request, SeoInsights $seo): View
+    {
+        $filters = AnalyticsFilters::fromRequest($request);
+
+        return view('admin.analytics.search', [
+            'd' => $seo->for($filters, $request->boolean('refresh')),
+            'query' => $filters->query(),
+            'canManage' => $request->user()->hasRole('Super Admin'),
         ]);
     }
 
