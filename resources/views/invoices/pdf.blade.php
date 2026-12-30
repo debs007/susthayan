@@ -57,9 +57,17 @@
     </table>
 
     <div class="section-title">Billed to</div>
-    <div>{{ $order->user->name }}</div>
-    <div class="muted">+91 {{ $order->user->mobile }}</div>
-    @if ($order->fulfillment_type === 'delivery' && $order->address)
+    @if ($order->user)
+        <div>{{ $order->user->name }}</div>
+        <div class="muted">+91 {{ $order->user->mobile }}</div>
+    @else
+        {{-- Anonymous walk-in (POS) sale - no customer account. --}}
+        <div>{{ $order->walk_in_customer_name ?: 'Walk-in customer' }}</div>
+        @if ($order->walk_in_customer_phone)
+            <div class="muted">{{ $order->walk_in_customer_phone }}</div>
+        @endif
+    @endif
+    @if ($order->fulfillment_type === \App\Enums\FulfillmentType::Delivery && $order->address)
         <div class="muted">
             {{ collect([$order->address->line1, $order->address->line2, $order->address->city, $order->address->state, $order->address->pincode])->filter()->implode(', ') }}
         </div>
