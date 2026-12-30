@@ -15,8 +15,10 @@ use App\Models\Inventory;
 use App\Models\Product;
 use App\Models\ProductPrice;
 use App\Services\ProductImageService;
+use App\Support\CatalogueFilters;
 use App\Traits\GeneratesUniqueSlugs;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -30,22 +32,42 @@ class ProductController extends Controller
     public function index(Request $request): View
     {
         $products = $this->filteredQuery($request)
-            ->with(['category', 'prices'])
+            ->with(['category', 'brand', 'prices'])
             ->orderBy('name')
             ->paginate(20)
             ->withQueryString();
 
-        return view('admin.products.index', compact('products'));
+        return view('admin.products.index', [
+            'products' => $products,
+            'brands' => Brand::orderBy('name')->get(['id', 'name']),
+            'categories' => Category::orderBy('name')->get(['id', 'name']),
+            'filtered' => CatalogueFilters::active($request),
+            'filterSummary' => CatalogueFilters::describe($request->only(CatalogueFilters::KEYS)),
+        ]);
+    }
+
+    /** Manufacturer suggestions for the filter box (distinct values in the catalogue). */
+    public function manufacturers(Request $request): JsonResponse
+    {
+        $term = trim((string) $request->query('q'));
+
+        return response()->json(
+            Product::query()
+                ->whereNotNull('manufacturer')
+                ->where('manufacturer', '!=', '')
+                ->when($term !== '', fn ($q) => $q->where('manufacturer', 'like', $term.'%'))
+                ->distinct()
+                ->orderBy('manufacturer')
+                ->limit(15)
+                ->pluck('manufacturer')
+        );
     }
 
     /** Shared with destroyAll() below, so "delete all" always means exactly "all of what the list currently shows" - never a separately-maintained, potentially inconsistent copy of this same filter. */
+    /** Same filters as the list - "Delete matching" and the sheets act on exactly what's shown. */
     private function filteredQuery(Request $request): Builder
     {
-        return Product::query()
-            ->when($request->filled('q'), function ($query) use ($request) {
-                $term = '%'.trim($request->string('q')).'%';
-                $query->where(fn ($q) => $q->where('name', 'like', $term)->orWhere('barcode', $term));
-            });
+        return CatalogueFilters::apply(Product::query(), $request->only(CatalogueFilters::KEYS));
     }
 
     public function create(): View

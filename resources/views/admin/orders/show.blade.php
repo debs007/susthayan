@@ -86,7 +86,13 @@
                 @forelse ($order->payments as $payment)
                     <div class="flex items-center justify-between border-b border-border py-2 text-sm last:border-0">
                         <div>
-                            <p class="font-code text-xs text-ink-muted">{{ $payment->gateway_order_id }}</p>
+                            <p class="text-sm">
+                                {{ match ($payment->payment_mode) { 'cod' => 'Cash on delivery', 'pos_cash' => 'Cash', 'upi' => 'UPI', 'card' => 'Card', 'netbanking' => 'Net banking / transfer', default => $payment->gateway ? ucfirst(str_replace('_', ' ', $payment->gateway)) : 'Payment' } }}
+                                @if ($payment->gateway === 'cod' && $payment->status->value === 'pending')
+                                    <span class="text-xs text-ink-muted">&middot; collect on delivery</span>
+                                @endif
+                            </p>
+                            <p class="font-code text-xs text-ink-muted">{{ $payment->gateway_order_id ?? $payment->gateway_txn_id }}</p>
                             <p class="text-xs text-ink-muted">{{ $payment->created_at->format('d M Y, h:i A') }}</p>
                         </div>
                         <div class="text-right">
@@ -118,9 +124,22 @@
         <div class="space-y-6">
             <div class="rounded-xl border border-border bg-canvas-raised p-5">
                 <h2 class="mb-3 font-display font-semibold">Customer</h2>
-                <p class="font-medium">{{ $order->user->name }}</p>
-                <p class="text-sm text-ink-muted">+91 {{ $order->user->mobile }}</p>
-                <a href="{{ route('admin.customers.show', $order->user) }}" class="mt-2 inline-block text-xs font-medium text-primary-500 hover:text-primary-600">View full profile →</a>
+                @if ($order->user)
+                    <p class="font-medium">{{ $order->user->name }}</p>
+                    <p class="text-sm text-ink-muted">+91 {{ $order->user->mobile }}</p>
+                    <a href="{{ route('admin.customers.show', $order->user) }}" class="mt-2 inline-block text-xs font-medium text-primary-500 hover:text-primary-600">View full profile →</a>
+                @else
+                    <p class="font-medium">{{ $order->walk_in_customer_name ?: 'Anonymous walk-in' }}</p>
+                    @if ($order->walk_in_customer_phone)
+                        <p class="text-sm text-ink-muted">{{ $order->walk_in_customer_phone }}</p>
+                    @endif
+                    <p class="mt-1 text-xs text-ink-muted">Sold at the counter without a customer account.</p>
+                @endif
+                @if ($order->creator)
+                    <p class="mt-3 border-t border-border pt-3 text-xs text-ink-muted">
+                        {{ $order->fulfillment_type?->value === 'pos' ? 'Sold by' : 'Created by' }} <span class="font-medium text-ink">{{ $order->creator->name }}</span>
+                    </p>
+                @endif
             </div>
 
             <div class="rounded-xl border border-border bg-canvas-raised p-5">

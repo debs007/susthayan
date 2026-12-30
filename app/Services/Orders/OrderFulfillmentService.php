@@ -2,6 +2,7 @@
 
 namespace App\Services\Orders;
 
+use App\Enums\PaymentStatus;
 use App\Events\OrderStatusUpdated;
 use App\Models\Order;
 use App\Services\Invoicing\InvoiceService;
@@ -88,6 +89,13 @@ class OrderFulfillmentService
             $order->update([...$timestamps, 'status' => $newStatus]);
 
             if ($isFulfilling) {
+                // Cash on delivery: the money is collected at the door, so
+                // that's when the COD payment becomes a real one.
+                $order->payments()
+                    ->where('gateway', 'cod')
+                    ->where('status', PaymentStatus::Pending)
+                    ->update(['status' => PaymentStatus::Success, 'updated_at' => now()]);
+
                 // Revenue recognised + GST invoice, matching the SRS's own
                 // ordering: fulfillment is what turns payment into revenue.
                 $this->invoices->generateFor($order->fresh());

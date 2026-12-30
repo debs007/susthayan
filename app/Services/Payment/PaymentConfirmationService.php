@@ -7,6 +7,7 @@ use App\Enums\PaymentStatus;
 use App\Events\NewOrderPlaced;
 use App\Events\OrderStatusUpdated;
 use App\Models\CustomerPayment;
+use App\Models\Order;
 use App\Services\Orders\FranchiseAssignmentService;
 use App\Services\Wallet\WalletService;
 use Illuminate\Support\Facades\DB;
@@ -37,8 +38,20 @@ class PaymentConfirmationService
                 'payment_mode' => $method ?? $payment->payment_mode,
             ]);
 
-            $order = $payment->order;
+            $this->confirmOrder($payment->order);
+        });
+    }
 
+    /**
+     * Confirm an order and hand it to its store - the part of a payment
+     * succeeding that isn't about the payment itself. Also used directly
+     * for cash-on-delivery orders, which are confirmed before any money
+     * changes hands (the COD payment is marked successful on delivery -
+     * see OrderFulfillmentService::transition()).
+     */
+    public function confirmOrder(Order $order): void
+    {
+        DB::transaction(function () use ($order) {
             $order->update(['status' => OrderStatus::Confirmed, 'confirmed_at' => now()]);
 
             // A paid product order goes straight to the franchise serving

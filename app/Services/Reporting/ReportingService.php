@@ -105,6 +105,8 @@ class ReportingService
     {
         $confirmedWithoutPayment = Order::whereNotIn('status', ['pending_payment', 'cancelled'])
             ->whereDoesntHave('payments', fn ($query) => $query->where('status', 'success'))
+            // Cash on delivery not yet delivered - payment is due at the door.
+            ->whereDoesntHave('payments', fn ($query) => $query->where('gateway', 'cod')->where('status', 'pending'))
             ->with('franchise:id,name')
             ->get(['id', 'franchise_id', 'status', 'total_amount', 'created_at'])
             ->map(fn (Order $order) => [

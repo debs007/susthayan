@@ -66,6 +66,7 @@ class PosSaleService
 
             $order = Order::create([
                 'user_id' => $customerId,
+                'created_by' => $staff->id,
                 'franchise_id' => $franchiseId,
                 'fulfillment_type' => FulfillmentType::Pos,
                 // Immediate terminal state - see the comment on

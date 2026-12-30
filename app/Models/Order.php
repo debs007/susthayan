@@ -17,7 +17,7 @@ class Order extends Model
     use HasFactory, LogsActivity;
 
     protected $fillable = [
-        'order_type', 'user_id', 'franchise_id', 'address_id', 'fulfillment_type', 'status',
+        'order_type', 'user_id', 'created_by', 'franchise_id', 'address_id', 'fulfillment_type', 'status',
         'walk_in_customer_name', 'walk_in_customer_phone', 'prescription_note',
         'subtotal_amount', 'discount_amount', 'tax_amount', 'delivery_charge',
         'total_amount', 'requires_prescription', 'confirmed_at', 'prepared_at',
@@ -48,6 +48,12 @@ class Order extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /** The staff member or admin who created this order for the customer (POS, phone orders). */
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
     }
 
     public function franchise(): BelongsTo

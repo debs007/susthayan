@@ -24,6 +24,12 @@ class CreatePosSaleRequest extends FormRequest
             'walk_in_name' => ['nullable', 'string', 'max:255'],
             'walk_in_phone' => ['nullable', 'string', 'max:15'],
             'prescription_note' => ['nullable', 'string', 'max:255'],
+            // Checkout customer lookup: an existing account by number, or
+            // a new one made from these details. All optional, so older
+            // clients (the staff app) keep working unchanged.
+            'customer_phone' => ['nullable', 'string', 'max:20'],
+            'new_customer_name' => ['nullable', 'string', 'max:255'],
+            'new_customer_email' => ['nullable', 'email', 'max:255'],
         ];
     }
 

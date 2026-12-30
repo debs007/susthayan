@@ -1,8 +1,23 @@
 <x-layouts.app title="Customers">
-    <div class="mb-6">
-        <h1 class="font-display text-lg font-semibold">Customers</h1>
-        <p class="text-sm text-ink-muted">Every registered app customer - tap a row for their full profile, order history, and health data.</p>
-    </div>
+    @if (session('success'))
+        <div class="mb-5 rounded-lg border border-success-200 bg-success-50 px-4 py-3 text-sm text-success-600">{{ session('success') }}</div>
+    @endif
+
+    <x-portal.page-header
+        title="Customers"
+        highlight="Customers"
+        subtitle="Everyone with a customer account - from the app, the website, a POS counter or added here. Open a row for their full profile, order history, and health data."
+    >
+        @if (auth()->user()->hasRole('Super Admin'))
+            <x-slot:actions>
+                <a href="{{ route('admin.orders.create') }}" class="inline-flex items-center gap-2 rounded-lg border border-border bg-canvas-raised px-4 py-2 text-sm font-medium text-ink hover:bg-canvas">Create order</a>
+                <a href="{{ route('admin.customers.create') }}" class="inline-flex items-center gap-2 rounded-lg bg-primary-500 px-4 py-2 text-sm font-medium text-white hover:bg-primary-600">
+                    <svg viewBox="0 0 24 24" fill="none" class="h-4 w-4"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+                    Add customer
+                </a>
+            </x-slot:actions>
+        @endif
+    </x-portal.page-header>
 
     <form method="GET" class="glass mb-5 flex flex-wrap items-end gap-3 rounded-xl border p-4">
         <div class="w-full max-w-sm">

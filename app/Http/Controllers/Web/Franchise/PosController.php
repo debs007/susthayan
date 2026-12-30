@@ -8,16 +8,27 @@ use App\Http\Requests\Franchise\CreatePosSaleRequest;
 use App\Models\Inventory;
 use App\Models\Product;
 use App\Models\ProductPrice;
+use App\Models\User;
+use App\Services\Customers\CustomerService;
 use App\Services\Inventory\StockService;
 use App\Services\Pos\PosSaleService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use RuntimeException;
 
 /**
  * The walk-in counter. Admin\HeadOfficePosController reuses it for the
  * admin, selling as the head office straight from the catalogue.
+ *
+ * Every sale is made for a customer, found by mobile number at checkout:
+ * an existing account gets the order in its history; an unknown number
+ * becomes a new customer account first (same account they'll land in if
+ * they ever log in to the app or website with that number). Only a sale
+ * explicitly marked "no phone" stays an anonymous walk-in.
  */
 class PosController extends Controller
 {
@@ -84,27 +95,106 @@ class PosController extends Controller
         return view('franchise.pos.index', ['catalog' => $catalog] + $this->viewData($request));
     }
 
-    public function store(CreatePosSaleRequest $request): RedirectResponse
+    /**
+     * Checkout's phone box: is this number an existing customer? Global
+     * lookup - customers aren't tied to one store - but a franchise
+     * counter is shown less about them than the admin's.
+     */
+    public function lookupCustomer(Request $request, CustomerService $customers): JsonResponse
+    {
+        $mobile = CustomerService::normalizeMobile($request->query('phone'));
+
+        if (! $mobile) {
+            return response()->json(['valid' => false, 'found' => false]);
+        }
+
+        $user = User::where('mobile', $mobile)->first();
+
+        if (! $user) {
+            return response()->json(['valid' => true, 'found' => false, 'mobile' => $mobile]);
+        }
+
+        $summary = $customers->summary($user, $this->sellingFranchiseId($request));
+
+        if (! $this->viewData($request)['catalogueMode']) {
+            unset($summary['email']);
+        }
+
+        return response()->json([
+            'valid' => true,
+            'found' => true,
+            'mobile' => $mobile,
+            'disabled' => ! $user->is_active,
+            'customer' => $summary,
+        ]);
+    }
+
+    public function store(CreatePosSaleRequest $request, CustomerService $customers): RedirectResponse
     {
         $paymentMode = $request->validated('payment_mode') === 'cash' ? 'pos_cash' : $request->validated('payment_mode');
 
         try {
-            $order = $this->service->sell(
-                staff: $request->user(),
-                items: $request->validated('items'),
-                paymentMode: $paymentMode,
-                customerId: $request->validated('customer_id'),
-                walkInName: $request->validated('walk_in_name'),
-                walkInPhone: $request->validated('walk_in_phone'),
-                prescriptionNote: $request->validated('prescription_note'),
-                franchiseId: $this->sellingFranchiseId($request),
-            );
+            // One transaction, so a sale that fails (stock, Rx) doesn't
+            // leave a half-made customer account behind.
+            [$order, $customer, $isNewCustomer] = DB::transaction(function () use ($request, $customers, $paymentMode) {
+                [$customer, $isNewCustomer] = $this->resolveCustomer($request, $customers);
+
+                $order = $this->service->sell(
+                    staff: $request->user(),
+                    items: $request->validated('items'),
+                    paymentMode: $paymentMode,
+                    customerId: $customer?->id,
+                    walkInName: $customer ? null : $request->validated('walk_in_name'),
+                    walkInPhone: $customer ? null : $request->validated('walk_in_phone'),
+                    prescriptionNote: $request->validated('prescription_note'),
+                    franchiseId: $this->sellingFranchiseId($request),
+                );
+
+                return [$order, $customer, $isNewCustomer];
+            });
         } catch (InsufficientStockException|RuntimeException $e) {
             return back()->withErrors(['sale' => $e->getMessage()])->withInput();
         }
 
+        $who = $customer ? ' for '.$customer->name.($isNewCustomer ? ' (new customer)' : '') : '';
+
         return redirect()->route($this->viewData($request)['posRoutes'].'index')
-            ->with('success', "Sale #{$order->id} completed - ₹".number_format($order->total_amount, 2))
+            ->with('success', "Sale #{$order->id} completed{$who} - ₹".number_format($order->total_amount, 2))
             ->with('sale_order_id', $order->id);
+    }
+
+    /**
+     * @return array{0: ?User, 1: bool} the customer (null = anonymous walk-in) and whether it was created now
+     */
+    protected function resolveCustomer(CreatePosSaleRequest $request, CustomerService $customers): array
+    {
+        $phone = $request->validated('customer_phone');
+
+        if ($customerId = $request->validated('customer_id')) {
+            $customer = User::findOrFail($customerId);
+
+            // The number was edited after the lookup - don't sell to the
+            // wrong person.
+            if ($phone && CustomerService::normalizeMobile($phone) !== $customer->mobile) {
+                throw ValidationException::withMessages(['customer_phone' => 'The phone number changed after the customer was found - look them up again.']);
+            }
+
+            if (! $customer->is_active) {
+                throw ValidationException::withMessages(['customer_phone' => 'This customer account has been disabled.']);
+            }
+
+            $customers->ensureCustomerRole($customer);
+
+            return [$customer, false];
+        }
+
+        if ($phone) {
+            return $customers->findOrCreate($phone, [
+                'name' => $request->validated('new_customer_name'),
+                'email' => $request->validated('new_customer_email'),
+            ]);
+        }
+
+        return [null, false];
     }
 }

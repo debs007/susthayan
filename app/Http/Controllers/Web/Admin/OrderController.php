@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Web\Admin;
 
+use App\Enums\FulfillmentType;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Exceptions\InsufficientStockException;
@@ -13,6 +14,7 @@ use App\Models\Order;
 use App\Models\PurchaseOrder;
 use App\Services\Inventory\StockService;
 use App\Services\Invoicing\InvoiceService;
+use App\Services\Orders\AdminOrderStatusService;
 use App\Services\Orders\FranchiseAssignmentService;
 use App\Services\Orders\OrderFulfillmentService;
 use App\Services\Payment\PaymentConfirmationService;
@@ -36,21 +38,36 @@ class OrderController extends Controller
 
 
     /**
-     * Two tabs on one page: customer orders (every Order across every
-     * store) and franchise orders (purchase orders franchises raise with
-     * suppliers). Each tab has its own filters and pagination, so
-     * switching tabs never loses the other tab's place.
+     * Three tabs on one page: customer orders (app, website, phone
+     * orders), walk-in sales rung up at POS counters (every franchise and
+     * the head office), and franchise orders (purchase orders franchises
+     * raise with suppliers). Each tab has its own filters and pagination,
+     * so switching tabs never loses another tab's place.
      */
     public function index(Request $request): View
     {
-        $tab = $request->query('tab') === 'franchise' ? 'franchise' : 'customer';
+        $tab = in_array($request->query('tab'), ['franchise', 'pos'], true) ? $request->query('tab') : 'customer';
 
         $orders = $this->customerOrdersQuery($request)
-            ->with(['user:id,name,mobile', 'franchise:id,name'])
+            ->with(['user:id,name,mobile', 'franchise:id,name', 'creator:id,name'])
             ->latest()
             ->paginate(30, ['*'], 'page')
             ->withQueryString()
             ->appends('tab', 'customer');
+
+        $posQuery = $this->posOrdersQuery($request);
+
+        $posOrders = (clone $posQuery)
+            ->with(['user:id,name,mobile', 'franchise:id,name,type', 'creator:id,name', 'payments:id,order_id,payment_mode,status'])
+            ->withCount('items')
+            ->latest()
+            ->paginate(30, ['*'], 'pos_page')
+            ->withQueryString()
+            ->appends('tab', 'pos');
+
+        $posTotals = (clone $posQuery)->toBase()
+            ->selectRaw('COUNT(*) as sales, COALESCE(SUM(total_amount), 0) as revenue, COUNT(DISTINCT franchise_id) as stores, SUM(CASE WHEN user_id IS NULL THEN 1 ELSE 0 END) as anonymous')
+            ->first();
 
         $purchaseOrders = $this->purchaseOrdersQuery($request)
             ->with(['supplier:id,name', 'franchise:id,name'])
@@ -63,9 +80,12 @@ class OrderController extends Controller
         return view('admin.orders.index', [
             'tab' => $tab,
             'orders' => $orders,
+            'posOrders' => $posOrders,
+            'posTotals' => $posTotals,
             'purchaseOrders' => $purchaseOrders,
-            'franchises' => Franchise::orderBy('name')->get(['id', 'name']),
+            'franchises' => Franchise::orderBy('name')->get(['id', 'name', 'type']),
             'pendingOrderCount' => Order::where('status', OrderStatus::Confirmed)->count(),
+            'todayPosCount' => Order::where('fulfillment_type', FulfillmentType::Pos)->whereDate('created_at', today())->count(),
             'pendingPurchaseOrderCount' => PurchaseOrder::where('status', PurchaseOrderStatus::PendingApproval)->count(),
         ]);
     }
@@ -74,14 +94,39 @@ class OrderController extends Controller
     public function export(Request $request): StreamedResponse
     {
         $isFranchise = $request->query('tab') === 'franchise';
-        $filename = ($isFranchise ? 'franchise-orders-' : 'customer-orders-').now()->format('Y-m-d-His').'.csv';
+        $isPos = $request->query('tab') === 'pos';
+        $filename = ($isFranchise ? 'franchise-orders-' : ($isPos ? 'walk-in-sales-' : 'customer-orders-')).now()->format('Y-m-d-His').'.csv';
 
-        return response()->streamDownload(function () use ($request, $isFranchise) {
+        return response()->streamDownload(function () use ($request, $isFranchise, $isPos) {
             $out = fopen('php://output', 'w');
             // UTF-8 BOM so Excel shows rupee signs and non-English names correctly.
             fwrite($out, "\xEF\xBB\xBF");
 
-            if ($isFranchise) {
+            if ($isPos) {
+                fputcsv($out, ['Order #', 'Sold on', 'Store', 'Store type', 'Sold by', 'Customer', 'Mobile', 'Customer type', 'Items', 'Payment mode', 'Subtotal', 'Tax', 'Total', 'Prescription note']);
+
+                $this->posOrdersQuery($request)
+                    ->with(['user:id,name,mobile', 'franchise:id,name,type', 'creator:id,name', 'payments:id,order_id,payment_mode,status'])
+                    ->withCount('items')
+                    ->latest()
+                    ->lazy(500)
+                    ->each(fn (Order $order) => fputcsv($out, [
+                        $order->id,
+                        $order->created_at?->format('Y-m-d H:i'),
+                        $order->franchise?->name,
+                        match ($order->franchise?->type) { Franchise::TYPE_HEAD_OFFICE => 'Head office', Franchise::TYPE_SUPER => 'Super franchise', null => '', default => 'Franchise' },
+                        $order->creator?->name,
+                        $order->user?->name ?? $order->walk_in_customer_name,
+                        $order->user?->mobile ?? $order->walk_in_customer_phone,
+                        $order->user_id ? 'Registered' : 'Anonymous walk-in',
+                        $order->items_count,
+                        self::posPaymentLabel($order->payments->first()?->payment_mode),
+                        $order->subtotal_amount,
+                        $order->tax_amount,
+                        $order->total_amount,
+                        $order->prescription_note,
+                    ]));
+            } elseif ($isFranchise) {
                 fputcsv($out, ['PO #', 'Raised on', 'Franchise', 'Supplier', 'Items', 'Total amount', 'Status', 'Expected date', 'Approved on']);
 
                 $this->purchaseOrdersQuery($request)
@@ -130,9 +175,11 @@ class OrderController extends Controller
         }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
+    /** Counter sales get their own tab, so this is app / website / phone orders only. */
     private function customerOrdersQuery(Request $request): Builder
     {
         $query = Order::query()
+            ->where(fn ($q) => $q->whereNull('fulfillment_type')->orWhere('fulfillment_type', '!=', FulfillmentType::Pos->value))
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->string('status')))
             ->when($request->filled('order_type'), fn ($q) => $q->where('order_type', $request->string('order_type')))
             ->when($request->filled('franchise_id'), fn ($q) => $q->where('franchise_id', $request->integer('franchise_id')))
@@ -146,6 +193,39 @@ class OrderController extends Controller
             });
 
         return DateRange::apply($query, $request, 'orders.created_at');
+    }
+
+    /** Walk-in sales at every POS counter - franchises and the head office. */
+    private function posOrdersQuery(Request $request): Builder
+    {
+        $query = Order::query()
+            ->where('fulfillment_type', FulfillmentType::Pos)
+            ->when($request->filled('pos_franchise_id'), fn ($q) => $q->where('franchise_id', $request->integer('pos_franchise_id')))
+            ->when($request->filled('pos_customer'), fn ($q) => $request->query('pos_customer') === 'anonymous' ? $q->whereNull('user_id') : $q->whereNotNull('user_id'))
+            ->when($request->filled('pos_payment'), fn ($q) => $q->whereHas('payments', fn ($p) => $p->where('payment_mode', $request->string('pos_payment'))))
+            ->when($request->boolean('pos_rx'), fn ($q) => $q->where('requires_prescription', true))
+            ->when($request->filled('pos_search'), function ($query) use ($request) {
+                $search = (string) $request->string('pos_search');
+                $term = '%'.$search.'%';
+                $query->where(fn ($q) => $q->where('id', preg_replace('/^#?(HP-)?/i', '', $search))
+                    ->orWhere('walk_in_customer_name', 'like', $term)
+                    ->orWhere('walk_in_customer_phone', 'like', $term)
+                    ->orWhereHas('user', fn ($u) => $u->where('name', 'like', $term)->orWhere('mobile', 'like', $term))
+                    ->orWhereHas('creator', fn ($u) => $u->where('name', 'like', $term)));
+            });
+
+        return DateRange::apply($query, $request, 'orders.created_at', 'pos_');
+    }
+
+    public static function posPaymentLabel(?string $mode): string
+    {
+        return match ($mode) {
+            'pos_cash' => 'Cash',
+            'upi' => 'UPI',
+            'card' => 'Card',
+            null => '-',
+            default => ucfirst(str_replace('_', ' ', $mode)),
+        };
     }
 
     private function purchaseOrdersQuery(Request $request): Builder
@@ -173,6 +253,7 @@ class OrderController extends Controller
     {
         $order->load([
             'user',
+            'creator',
             'franchise',
             'address',
             'items.product',
@@ -265,63 +346,15 @@ class OrderController extends Controller
      * step outside that sequence: manually confirm a stuck payment, or
      * cancel at any cancellable point.
      */
-    public function updateStatus(Request $request, Order $order, OrderFulfillmentService $fulfillment, PaymentConfirmationService $paymentConfirmation): RedirectResponse
+    public function updateStatus(Request $request, Order $order, AdminOrderStatusService $statuses): RedirectResponse
     {
-        $newStatus = $request->string('new_status')->value();
-
-        if ($newStatus === 'confirmed') {
-            if ($order->status !== OrderStatus::PendingPayment) {
-                return back()->with('error', 'Only a pending-payment order can be manually confirmed.');
-            }
-
-            // Same bypass mechanism checkout itself uses when payments are
-            // off - a real payment record, run through the same
-            // markSuccessful() every genuine payment goes through, rather
-            // than a second, separate way of reaching "confirmed".
-            $payment = CustomerPayment::create([
-                'order_id' => $order->id,
-                'amount' => $order->total_amount,
-                'gateway' => 'admin_override',
-                'status' => PaymentStatus::Initiated,
-            ]);
-            $paymentConfirmation->markSuccessful($payment);
-
-            return back()->with('success', 'Order marked as confirmed.');
+        try {
+            $message = $statuses->change($order, $request->string('new_status')->value());
+        } catch (RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
         }
 
-        if (in_array($newStatus, ['preparing', 'ready_for_dispatch', 'out_for_delivery', 'delivered', 'picked_up'], true)) {
-            try {
-                $fulfillment->transition($order, $newStatus);
-            } catch (RuntimeException $e) {
-                return back()->with('error', $e->getMessage());
-            } catch (InsufficientStockException $e) {
-                return back()->with('error', 'Insufficient stock to fulfil this order: '.$e->getMessage());
-            }
-
-            return back()->with('success', 'Order status updated.');
-        }
-
-        if ($newStatus === 'cancelled') {
-            if (! $order->status->isCancellable()) {
-                return back()->with('error', "An order at \"{$order->status->value}\" can no longer be cancelled.");
-            }
-
-            DB::transaction(function () use ($order) {
-                // Stock is reserved when a franchise is assigned (pincode
-                // auto-assignment or admin's assign()), and each line
-                // records how much - releasing gives back exactly that, so
-                // it's a safe no-op for an order that never reserved any.
-                if ($order->franchise_id !== null) {
-                    $this->stock->releaseForOrder($order);
-                }
-
-                $order->update(['status' => OrderStatus::Cancelled]);
-            });
-
-            return back()->with('success', 'Order cancelled.');
-        }
-
-        return back()->with('error', 'Unrecognised status.');
+        return back()->with('success', $message);
     }
 
     public function downloadInvoice(Order $order)

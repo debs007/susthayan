@@ -22,6 +22,13 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        // Claude connector: OAuth sign-in is the browser authorization-code
+        // flow only. No device-code sign-in (it would skip the Super Admin
+        // check on the approval page).
+        if (class_exists(\Laravel\Passport\Passport::class)) {
+            \Laravel\Passport\Passport::$deviceCodeGrantEnabled = false;
+        }
+
         $this->app->bind(SmsProviderInterface::class, function () {
             return match (config('services.sms.provider', 'log')) {
                 'msg91' => new Msg91SmsProvider(
@@ -70,5 +77,28 @@ class AppServiceProvider extends ServiceProvider
         // layout renders once per page.
         $this->app->singleton(PortalLayoutComposer::class);
         View::composer(['components.layouts.app', 'franchise.orders.index', 'franchise.dashboard'], PortalLayoutComposer::class);
+
+        $this->bootClaudeConnector();
+    }
+
+    /**
+     * Claude connector (MCP over OAuth). Only does anything once
+     * laravel/passport is installed - see Admin > Claude connector.
+     */
+    private function bootClaudeConnector(): void
+    {
+        RateLimiter::for('mcp', fn (Request $request) => Limit::perMinute(max(10, (int) config('mcp.rate_limit', 120)))
+            ->by('mcp:'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
+
+        // Discovery and client registration are public - keep them cheap.
+        RateLimiter::for('mcp-oauth', fn (Request $request) => Limit::perMinute(30)->by('mcp-oauth:'.$request->ip()));
+
+        if (! class_exists(\Laravel\Passport\Passport::class)) {
+            return;
+        }
+
+        \Laravel\Passport\Passport::authorizationView(fn (array $parameters) => view('mcp.authorize', $parameters));
+        \Laravel\Passport\Passport::tokensExpireIn(\Carbon\CarbonInterval::hours(max(1, (int) config('mcp.access_token_hours', 8))));
+        \Laravel\Passport\Passport::refreshTokensExpireIn(\Carbon\CarbonInterval::days(max(1, (int) config('mcp.refresh_token_days', 30))));
     }
 }

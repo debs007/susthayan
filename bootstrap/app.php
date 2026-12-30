@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureClaudeConnectorAccess;
 use App\Http\Middleware\EnsureFranchiseAccess;
 use App\Http\Middleware\RedirectIfAuthenticated;
 use Illuminate\Foundation\Application;
@@ -37,6 +38,10 @@ return Application::configure(basePath: dirname(__DIR__))
             // the class itself for the full explanation.
             'guest' => RedirectIfAuthenticated::class,
         ]);
+
+        // Claude connector: only Super Admins may approve a connection on
+        // Passport's sign-in page. A no-op on every other web page.
+        $middleware->web(append: [EnsureClaudeConnectorAccess::class]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
         //

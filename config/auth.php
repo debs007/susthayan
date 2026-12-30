@@ -37,6 +37,13 @@ return [
             'driver' => 'sanctum',
             'provider' => 'users',
         ],
+
+        // Claude (MCP connector): OAuth access tokens issued by Laravel
+        // Passport. Only used by the /mcp endpoint - see routes/ai.php.
+        'api' => [
+            'driver' => 'passport',
+            'provider' => 'mcp_users',
+        ],
     ],
 
     /*
@@ -49,6 +56,14 @@ return [
         'users' => [
             'driver' => 'eloquent',
             'model' => App\Models\User::class,
+        ],
+
+        // The same users table, through a model that carries Passport's
+        // token trait (User already carries Sanctum's for the mobile apps,
+        // and the two can't share one class).
+        'mcp_users' => [
+            'driver' => 'eloquent',
+            'model' => App\Models\McpUser::class,
         ],
     ],
 

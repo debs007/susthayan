@@ -9,7 +9,7 @@
         <x-portal.page-header
             title="Walk-in sale"
             highlight="Walk-in"
-            subtitle="Sell any catalogue product at the counter - no stock needed. The sale is recorded as a head office POS order and invoiced straight away."
+            subtitle="Sell any catalogue product at the counter - no stock needed. Enter the customer's mobile at checkout: a known number gets the sale in their order history, a new one becomes a customer account. Invoiced straight away as a head office POS order."
         />
     @endif
 
@@ -26,8 +26,17 @@
         <div class="mb-6 rounded-lg border border-danger-500/30 bg-danger-50 px-4 py-2.5 text-sm text-danger-600">{{ $message }}</div>
     @enderror
 
+    @error('customer_phone')
+        <div class="mb-6 rounded-lg border border-danger-500/30 bg-danger-50 px-4 py-2.5 text-sm text-danger-600">{{ $message }}</div>
+    @enderror
+    @foreach (['name', 'mobile', 'email'] as $field)
+        @error($field)
+            <div class="mb-6 rounded-lg border border-danger-500/30 bg-danger-50 px-4 py-2.5 text-sm text-danger-600">{{ $message }}</div>
+        @enderror
+    @endforeach
+
     <div
-        x-data='posSale(@json($catalog), {{ $isPharmacist ? 'true' : 'false' }})'
+        x-data='posSale(@json($catalog), {{ $isPharmacist ? 'true' : 'false' }}, @json(route($posRoutes.'customer')), @json(old('customer_phone', '')))'
         class="grid gap-6 lg:grid-cols-3"
     >
         {{-- Product search + grid --}}
@@ -116,15 +125,56 @@
                     </select>
                 </div>
 
-                <div class="grid grid-cols-2 gap-3">
-                    <div>
-                        <label class="mb-1.5 block text-xs font-medium text-ink-muted">Walk-in name (optional)</label>
-                        <input type="text" name="walk_in_name" class="w-full rounded-lg border border-border px-3 py-2 text-sm focus:border-primary-500 focus:outline-none">
+                {{-- Customer: found by phone, or created from these details --}}
+                <div class="space-y-3 rounded-lg border border-border p-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <p class="text-sm font-medium">Customer</p>
+                        <button type="button" x-show="mode === 'phone'" @click="mode = 'walk_in'" class="text-xs text-ink-muted underline hover:text-ink">No phone? Anonymous sale</button>
+                        <button type="button" x-show="mode === 'walk_in'" x-cloak @click="mode = 'phone'; $nextTick(() => $refs.phone?.focus())" class="text-xs font-medium text-primary-600 underline">Add customer phone</button>
                     </div>
-                    <div>
-                        <label class="mb-1.5 block text-xs font-medium text-ink-muted">Phone (optional)</label>
-                        <input type="text" name="walk_in_phone" class="w-full rounded-lg border border-border px-3 py-2 text-sm focus:border-primary-500 focus:outline-none">
-                    </div>
+
+                    <template x-if="mode === 'phone'">
+                        <div class="space-y-3">
+                            <div class="relative">
+                                <input
+                                    type="tel" name="customer_phone" x-ref="phone" x-model="phone" inputmode="numeric"
+                                    @input.debounce.350ms="lookup()" @keydown.enter.prevent="lookup()"
+                                    placeholder="Customer mobile number"
+                                    class="w-full rounded-lg border border-border px-3 py-2 text-sm focus:border-primary-500 focus:outline-none"
+                                >
+                                <span x-show="status === 'searching'" class="absolute right-3 top-2.5 text-xs text-ink-muted">Checking...</span>
+                            </div>
+
+                            <p x-show="status === 'invalid'" class="text-xs text-danger-600">Enter a 10-digit mobile number (starting 6-9).</p>
+
+                            <template x-if="status === 'found'">
+                                <div class="rounded-lg border px-3 py-2.5 text-sm" :class="customer.disabled ? 'border-danger-500/30 bg-danger-50' : 'border-success-200 bg-success-50'">
+                                    <input type="hidden" name="customer_id" :value="customer.id">
+                                    <p class="font-semibold" x-text="customer.name"></p>
+                                    <p class="text-xs text-ink-muted">
+                                        Existing customer &middot; <span x-text="customer.orders_count"></span> orders<span x-show="customer.orders_here !== null">, <span x-text="customer.orders_here"></span> here</span><span x-show="customer.last_order_at"> &middot; last <span x-text="customer.last_order_at"></span></span>
+                                    </p>
+                                    <p x-show="customer.email" class="text-xs text-ink-muted" x-text="customer.email"></p>
+                                    <p x-show="customer.disabled" class="mt-1 text-xs font-medium text-danger-600">This account is disabled - it can't be sold to.</p>
+                                </div>
+                            </template>
+
+                            <template x-if="status === 'new'">
+                                <div class="space-y-2 rounded-lg border border-honey-500/30 bg-honey-50 p-3">
+                                    <p class="text-xs font-medium text-honey-700">New customer - no account with this number yet. It will be created with this sale.</p>
+                                    <input type="text" name="new_customer_name" x-model="newName" placeholder="Customer name *" class="w-full rounded-lg border border-border bg-canvas-raised px-3 py-2 text-sm focus:border-primary-500 focus:outline-none">
+                                    <input type="email" name="new_customer_email" placeholder="Email (optional)" value="{{ old('new_customer_email') }}" class="w-full rounded-lg border border-border bg-canvas-raised px-3 py-2 text-sm focus:border-primary-500 focus:outline-none">
+                                </div>
+                            </template>
+                        </div>
+                    </template>
+
+                    <template x-if="mode === 'walk_in'">
+                        <div class="space-y-1.5">
+                            <p class="text-xs text-ink-muted">Recorded as an anonymous walk-in - it won't appear in any customer's history.</p>
+                            <input type="text" name="walk_in_name" placeholder="Name for the bill (optional)" class="w-full rounded-lg border border-border px-3 py-2 text-sm focus:border-primary-500 focus:outline-none">
+                        </div>
+                    </template>
                 </div>
 
                 <div x-show="hasPrescriptionItem" x-cloak class="rounded-lg border border-honey-500/30 bg-honey-50 p-3">
@@ -139,25 +189,73 @@
                     >
                 </div>
 
+                <p x-show="cart.length > 0 && !customerReady" x-cloak class="text-center text-xs text-ink-muted" x-text="customerHint"></p>
+
                 <button
                     type="submit"
-                    :disabled="cart.length === 0 || (hasPrescriptionItem && !isPharmacist)"
-                    :class="{ 'opacity-40 cursor-not-allowed': cart.length === 0 || (hasPrescriptionItem && !isPharmacist) }"
+                    :disabled="!canSubmit"
+                    :class="{ 'opacity-40 cursor-not-allowed': !canSubmit }"
                     class="w-full rounded-lg bg-primary-500 px-4 py-2.5 text-sm font-medium text-white hover:bg-primary-600"
                 >
-                    Complete sale
+                    <span x-text="status === 'new' && mode === 'phone' ? 'Create customer & complete sale' : 'Complete sale'"></span>
                 </button>
             </form>
         </div>
     </div>
 
     <script>
-        function posSale(catalog, isPharmacist) {
+        function posSale(catalog, isPharmacist, lookupUrl, initialPhone) {
             return {
                 catalog,
                 isPharmacist,
                 search: '',
                 cart: [],
+                // Checkout customer: 'phone' (find or create by number) or 'walk_in' (anonymous).
+                mode: 'phone',
+                phone: initialPhone || '',
+                status: 'idle', // idle | searching | invalid | found | new
+                customer: null,
+                newName: @js(old('new_customer_name', '')),
+                lookupSeq: 0,
+                init() {
+                    if (this.phone) this.lookup();
+                },
+                async lookup() {
+                    const digits = this.phone.replace(/\D/g, '');
+                    this.customer = null;
+                    if (digits.length < 10) { this.status = digits.length ? 'invalid' : 'idle'; return; }
+                    this.status = 'searching';
+                    const seq = ++this.lookupSeq;
+                    try {
+                        const res = await fetch(lookupUrl + '?phone=' + encodeURIComponent(this.phone), { headers: { Accept: 'application/json' } });
+                        const data = await res.json();
+                        if (seq !== this.lookupSeq) return; // a newer lookup is in flight
+                        if (!data.valid) { this.status = 'invalid'; return; }
+                        if (data.found) {
+                            this.customer = { ...data.customer, disabled: data.disabled };
+                            this.status = 'found';
+                        } else {
+                            this.status = 'new';
+                        }
+                    } catch (e) {
+                        if (seq === this.lookupSeq) this.status = 'idle';
+                    }
+                },
+                get customerReady() {
+                    if (this.mode === 'walk_in') return true;
+                    if (this.status === 'found') return !this.customer.disabled;
+                    if (this.status === 'new') return this.newName.trim().length > 0;
+                    return false;
+                },
+                get customerHint() {
+                    if (this.status === 'searching') return 'Checking the number...';
+                    if (this.status === 'new') return "Enter the new customer's name.";
+                    if (this.status === 'found' && this.customer.disabled) return 'Pick another customer, or make it an anonymous sale.';
+                    return "Enter the customer's mobile number, or choose an anonymous sale.";
+                },
+                get canSubmit() {
+                    return this.cart.length > 0 && this.customerReady && !(this.hasPrescriptionItem && !this.isPharmacist);
+                },
                 get filteredProducts() {
                     const q = this.search.trim().toLowerCase();
                     if (!q) return this.catalog.slice(0, 12);

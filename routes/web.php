@@ -2,7 +2,9 @@
 
 use App\Http\Controllers\Web\Admin\AuditLogController;
 use App\Http\Controllers\Web\Admin\BrandController;
+use App\Http\Controllers\Web\Admin\CatalogueSheetController;
 use App\Http\Controllers\Web\Admin\CategoryController as AdminCategoryController;
+use App\Http\Controllers\Web\Admin\ClaudeConnectorController;
 use App\Http\Controllers\Web\Admin\SupportQueryController as AdminSupportQueryController;
 use App\Http\Controllers\Web\Admin\AppointmentBookingController as AdminAppointmentBookingController;
 use App\Http\Controllers\Web\Admin\CouponController;
@@ -17,6 +19,7 @@ use App\Http\Controllers\Web\Admin\HeadOfficePosController;
 use App\Http\Controllers\Web\Admin\HeadOfficePurchaseOrderController;
 use App\Http\Controllers\Web\Admin\HeadOfficeStockController;
 use App\Http\Controllers\Web\Admin\PrescriptionController as AdminPrescriptionController;
+use App\Livewire\Admin\CreateDeliveryOrder;
 use App\Livewire\Admin\CreateOrderFromPrescription;
 use App\Http\Controllers\Web\Admin\DepartmentController;
 use App\Http\Controllers\Web\Admin\DoctorController;
@@ -116,6 +119,7 @@ Route::middleware('auth:web')->group(function () {
 
             Route::get('/pos', [PosController::class, 'index'])->name('pos.index');
             Route::post('/pos', [PosController::class, 'store'])->name('pos.store');
+            Route::get('/pos/customer', [PosController::class, 'lookupCustomer'])->name('pos.customer');
 
             Route::get('/inventory', [InventoryController::class, 'index'])->name('inventory.index');
 
@@ -183,6 +187,7 @@ Route::middleware('auth:web')->group(function () {
             Route::patch('/support-queries/{supportQuery}/resolve', [AdminSupportQueryController::class, 'resolve'])->name('support-queries.resolve');
 
             Route::get('/products', [AdminProductController::class, 'index'])->name('products.index');
+            Route::get('/products-manufacturers', [AdminProductController::class, 'manufacturers'])->name('products.manufacturers');
             Route::get('/products/create', [AdminProductController::class, 'create'])->name('products.create');
             Route::post('/products', [AdminProductController::class, 'store'])->name('products.store');
             Route::get('/products/{product}/edit', [AdminProductController::class, 'edit'])->name('products.edit');
@@ -199,6 +204,17 @@ Route::middleware('auth:web')->group(function () {
             Route::post('/products-import', [ProductImportController::class, 'store'])->name('products.import.store');
             Route::get('/products-import/{import}/status', [ProductImportController::class, 'status'])->name('products.import.status');
             Route::delete('/products-import/{import}', [ProductImportController::class, 'destroy'])->name('products.import.destroy');
+
+            // Catalogue sheets: download selected products (or their head
+            // office stock) as CSV, edit, and upload them back.
+            Route::post('/products-sheet', [CatalogueSheetController::class, 'export'])->name('products.sheet.export');
+            Route::get('/products-sheet/uploads', [CatalogueSheetController::class, 'index'])->name('products.sheet.index');
+            Route::middleware('role:Super Admin')->group(function () {
+                Route::get('/products-sheet/upload', [CatalogueSheetController::class, 'create'])->name('products.sheet.create');
+                Route::post('/products-sheet/upload', [CatalogueSheetController::class, 'store'])->name('products.sheet.store');
+            });
+            Route::get('/products-sheet/uploads/{upload}', [CatalogueSheetController::class, 'show'])->name('products.sheet.show');
+            Route::get('/products-sheet/uploads/{upload}/status', [CatalogueSheetController::class, 'status'])->name('products.sheet.status');
 
             Route::get('/brands', [BrandController::class, 'index'])->name('brands.index');
             Route::post('/brands', [BrandController::class, 'store'])->name('brands.store');
@@ -286,10 +302,18 @@ Route::middleware('auth:web')->group(function () {
             Route::post('/users/{user}/reset-password', [AdminUserController::class, 'resetPassword'])->name('users.reset-password');
 
             Route::get('/customers', [CustomerController::class, 'index'])->name('customers.index');
+            // Creating customers (and orders for them) is a Super Admin job.
+            Route::middleware('role:Super Admin')->group(function () {
+                Route::get('/customers/create', [CustomerController::class, 'create'])->name('customers.create');
+                Route::post('/customers', [CustomerController::class, 'store'])->name('customers.store');
+                Route::get('/customers-lookup', [CustomerController::class, 'lookup'])->name('customers.lookup');
+            });
             Route::get('/customers/{customer}', [CustomerController::class, 'show'])->name('customers.show');
 
             Route::get('/orders', [AdminOrderController::class, 'index'])->name('orders.index');
             Route::get('/orders-export', [AdminOrderController::class, 'export'])->name('orders.export');
+            // Phone / WhatsApp orders, delivered to the customer's address.
+            Route::get('/orders/create', CreateDeliveryOrder::class)->middleware('role:Super Admin')->name('orders.create');
             Route::get('/orders/{order}', [AdminOrderController::class, 'show'])->name('orders.show');
             Route::post('/orders/{order}/assign', [AdminOrderController::class, 'assign'])->name('orders.assign');
             Route::get('/orders/{order}/availability', [AdminOrderController::class, 'availability'])->name('orders.availability');
@@ -301,6 +325,15 @@ Route::middleware('auth:web')->group(function () {
             Route::middleware('role:Super Admin')->group(function () {
                 Route::get('/pos', [HeadOfficePosController::class, 'index'])->name('pos.index');
                 Route::post('/pos', [HeadOfficePosController::class, 'store'])->name('pos.store');
+                Route::get('/pos/customer', [HeadOfficePosController::class, 'lookupCustomer'])->name('pos.customer');
+            });
+
+            // Claude connector (MCP): setup, connected Claude sessions, and
+            // the log of everything Claude did. Super Admin only.
+            Route::middleware('role:Super Admin')->prefix('claude')->name('claude.')->group(function () {
+                Route::get('/', [ClaudeConnectorController::class, 'index'])->name('index');
+                Route::post('/connections/{client}/revoke', [ClaudeConnectorController::class, 'revoke'])->name('revoke');
+                Route::post('/connections/revoke-all', [ClaudeConnectorController::class, 'revokeAll'])->name('revoke-all');
             });
 
             // Marketing: Google / Facebook connections and ad campaigns.

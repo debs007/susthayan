@@ -63,6 +63,7 @@
             ['label' => 'Send Notification', 'route' => 'admin.notifications.create', 'active' => 'admin.notifications.*', 'live' => true, 'icon' => 'bell'],
             ['label' => 'Users & Roles', 'route' => 'admin.users.index', 'active' => 'admin.users.*', 'live' => true, 'icon' => 'shield'],
             ['label' => 'Audit Log', 'route' => 'admin.audit-log.index', 'live' => true, 'icon' => 'clock'],
+            ['label' => 'Claude connector', 'route' => 'admin.claude.index', 'active' => 'admin.claude.*', 'live' => true, 'icon' => 'sparkle'],
         ],
     ];
 
@@ -82,6 +83,10 @@
             fn ($item) => $item['route'] !== 'admin.pos.index'
         ));
         unset($adminNav['Marketing']);
+        $adminNav['System'] = array_values(array_filter(
+            $adminNav['System'],
+            fn ($item) => $item['route'] !== 'admin.claude.index'
+        ));
     }
 
     $navSections = $isAdminPortal ? $adminNav : $franchiseNav;
@@ -109,6 +114,7 @@
         'trend' => 'M3 17l6-6 4 4 8-8m-5 0h5v5',
         'megaphone' => 'M3 10v4a1 1 0 0 0 1 1h3l6 4V5L7 9H4a1 1 0 0 0-1 1Zm14-2a5 5 0 0 1 0 8m2.5-11a9 9 0 0 1 0 14',
         'plug' => 'M9 3v4m6-4v4M6 7h12v3a6 6 0 0 1-12 0V7Zm6 9v5',
+        'sparkle' => 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Zm6 12 .8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8L18 15Z',
         'users' => 'M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm13 9v-1a4 4 0 0 0-3-3.87M16 4.13a3 3 0 0 1 0 5.75',
         'chat' => 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z',
         'calendar' => 'M4 6a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v14H4V6Zm0 4h16M8 3v4m8-4v4',

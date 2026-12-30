@@ -1,4 +1,7 @@
 <x-layouts.app title="{{ $customer->name }}">
+    @if (session('success'))
+        <div class="mb-5 rounded-lg border border-success-200 bg-success-50 px-4 py-3 text-sm text-success-600">{{ session('success') }}</div>
+    @endif
     <a href="{{ route('admin.customers.index') }}" class="mb-6 inline-flex items-center gap-1.5 text-sm text-ink-muted hover:text-ink">
         <svg viewBox="0 0 24 24" fill="none" class="h-4 w-4"><path d="M15 18l-6-6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         Back to Customers
@@ -20,9 +23,16 @@
         <div class="text-right">
             <p class="text-xs uppercase tracking-wide text-ink-muted">Wallet Balance</p>
             <p class="font-display text-lg font-semibold text-primary-600">₹{{ number_format($customer->wallet?->balance ?? 0, 2) }}</p>
-            <a href="{{ route('admin.notifications.create', ['user_id' => $customer->id]) }}" class="mt-2 inline-block rounded-lg bg-primary-500 px-3 py-1.5 text-xs font-medium text-white hover:bg-primary-600">
-                Send Notification
-            </a>
+            <div class="mt-2 flex flex-wrap justify-end gap-2">
+                @if (auth()->user()->hasRole('Super Admin'))
+                    <a href="{{ route('admin.orders.create', ['customer' => $customer->id]) }}" class="inline-block rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-ink hover:bg-canvas">
+                        Create order
+                    </a>
+                @endif
+                <a href="{{ route('admin.notifications.create', ['user_id' => $customer->id]) }}" class="inline-block rounded-lg bg-primary-500 px-3 py-1.5 text-xs font-medium text-white hover:bg-primary-600">
+                    Send Notification
+                </a>
+            </div>
         </div>
     </div>
 
