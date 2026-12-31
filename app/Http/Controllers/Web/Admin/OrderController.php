@@ -14,7 +14,7 @@ use App\Models\Order;
 use App\Models\PurchaseOrder;
 use App\Services\Inventory\StockService;
 use App\Services\Invoicing\InvoiceService;
-use App\Services\Orders\AdminOrderStatusService;
+use App\Services\Orders\OrderStatusService;
 use App\Services\Orders\FranchiseAssignmentService;
 use App\Services\Orders\OrderFulfillmentService;
 use App\Services\Payment\PaymentConfirmationService;
@@ -103,7 +103,7 @@ class OrderController extends Controller
             fwrite($out, "\xEF\xBB\xBF");
 
             if ($isPos) {
-                fputcsv($out, ['Order #', 'Sold on', 'Store', 'Store type', 'Sold by', 'Customer', 'Mobile', 'Customer type', 'Items', 'Payment mode', 'Subtotal', 'Tax', 'Total', 'Prescription note']);
+                fputcsv($out, ['Order #', 'Sold on', 'Store', 'Store type', 'Sold by', 'Customer', 'Mobile', 'Customer type', 'Items', 'Payment mode', 'Subtotal', 'Discount', 'Tax', 'Total', 'Prescription note']);
 
                 $this->posOrdersQuery($request)
                     ->with(['user:id,name,mobile', 'franchise:id,name,type', 'creator:id,name', 'payments:id,order_id,payment_mode,status'])
@@ -122,6 +122,7 @@ class OrderController extends Controller
                         $order->items_count,
                         self::posPaymentLabel($order->payments->first()?->payment_mode),
                         $order->subtotal_amount,
+                        $order->discount_amount,
                         $order->tax_amount,
                         $order->total_amount,
                         $order->prescription_note,
@@ -257,6 +258,7 @@ class OrderController extends Controller
             'franchise',
             'address',
             'items.product',
+            'prescription:id,created_at',
             'payments',
             'deliveryAssignments.deliveryAgent',
             'labTestBooking.labTest',
@@ -346,7 +348,7 @@ class OrderController extends Controller
      * step outside that sequence: manually confirm a stuck payment, or
      * cancel at any cancellable point.
      */
-    public function updateStatus(Request $request, Order $order, AdminOrderStatusService $statuses): RedirectResponse
+    public function updateStatus(Request $request, Order $order, OrderStatusService $statuses): RedirectResponse
     {
         try {
             $message = $statuses->change($order, $request->string('new_status')->value());

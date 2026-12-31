@@ -30,12 +30,13 @@
         <form method="POST" action="{{ route('admin.orders.status', $order) }}" class="flex items-center gap-2">
             @csrf
             <select name="new_status" class="flex-1 rounded-lg border border-border px-3 py-2 text-sm">
-                @foreach (['pending_payment', 'confirmed', 'preparing', 'ready_for_dispatch', 'out_for_delivery', 'delivered', 'picked_up', 'cancelled', 'refunded'] as $status)
+                @foreach (\App\Services\Orders\OrderStatusService::STATUSES as $status)
                     <option value="{{ $status }}" @selected($order->status->value === $status)>{{ ucfirst(str_replace('_', ' ', $status)) }}</option>
                 @endforeach
             </select>
             <button type="submit" class="rounded-lg bg-primary-500 px-4 py-2 text-sm font-medium text-white hover:bg-primary-600">Update status</button>
         </form>
+        <p class="mt-2 text-xs text-ink-muted">Move it to any status, forwards or back. Stock and cash-on-delivery follow: moving a shipped order back returns its stock to the shelf. "Refunded" only marks the order - it doesn't send money back.</p>
     </div>
 
     <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
@@ -45,8 +46,11 @@
                     <h2 class="mb-3 font-display font-semibold">Items</h2>
                     @foreach ($order->items as $item)
                         <div class="flex items-center justify-between border-b border-border py-2 text-sm last:border-0">
-                            <p>{{ $item->product?->name ?? 'Product #'.$item->product_id }}</p>
-                            <p class="text-ink-muted">Qty: {{ $item->quantity }} &bull; ₹{{ number_format($item->unit_price, 2) }}</p>
+                            <div>
+                                <p>{{ $item->product?->name ?? 'Product #'.$item->product_id }}</p>
+                                <x-portal.line-discount :item="$item" />
+                            </div>
+                            <p class="text-right text-ink-muted">Qty: {{ $item->quantity }} &bull; ₹{{ number_format($item->unit_price, 2) }}</p>
                         </div>
                     @endforeach
                 </div>
@@ -114,7 +118,7 @@
                     @foreach ($order->deliveryAssignments as $assignment)
                         <div class="border-b border-border py-2 text-sm last:border-0">
                             <p>{{ $assignment->deliveryAgent?->name ?? '—' }}</p>
-                            <p class="text-xs text-ink-muted">{{ ucfirst($assignment->status) }} &bull; Assigned {{ $assignment->assigned_at?->format('d M Y, h:i A') }}</p>
+                            <p class="text-xs text-ink-muted">{{ ucfirst(str_replace('_', ' ', $assignment->status->value)) }} &bull; Assigned {{ $assignment->assigned_at?->format('d M Y, h:i A') }}</p>
                         </div>
                     @endforeach
                 </div>
@@ -134,6 +138,12 @@
                         <p class="text-sm text-ink-muted">{{ $order->walk_in_customer_phone }}</p>
                     @endif
                     <p class="mt-1 text-xs text-ink-muted">Sold at the counter without a customer account.</p>
+                @endif
+                @if ($order->prescription)
+                    <p class="mt-3 border-t border-border pt-3 text-xs text-ink-muted">
+                        From a prescription uploaded {{ $order->prescription->created_at->format('d M Y') }} &bull;
+                        <a href="{{ route('admin.prescriptions.show', $order->prescription) }}" target="_blank" class="font-medium text-primary-500 hover:text-primary-600">Open file</a>
+                    </p>
                 @endif
                 @if ($order->creator)
                     <p class="mt-3 border-t border-border pt-3 text-xs text-ink-muted">

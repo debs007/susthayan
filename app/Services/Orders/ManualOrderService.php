@@ -39,7 +39,7 @@ class ManualOrderService
     ) {}
 
     /**
-     * @param  array<int, array{product_id: int, quantity: int}>  $items
+     * @param  array<int, array{product_id: int, quantity: int, discount_type?: ?string, discount_value?: mixed}>  $items  discount on that medicine: 'percent' or 'amount' (rupees off the line)
      * @param  ?int  $franchiseId  null = by delivery pincode (unassigned if no store covers it)
      */
     public function placeDeliveryOrder(
@@ -68,12 +68,7 @@ class ManualOrderService
             throw new RuntimeException('That store does not exist.');
         }
 
-        // Same product on two lines is one line.
-        $items = collect($items)
-            ->groupBy(fn ($item) => (int) $item['product_id'])
-            ->map(fn ($lines, $productId) => ['product_id' => (int) $productId, 'quantity' => (int) $lines->sum('quantity')])
-            ->values()
-            ->all();
+        $items = LinePricing::combine($items);
 
         return DB::transaction(function () use ($customer, $address, $items, $paymentMode, $createdBy, $franchiseId, $paymentReference, $prescriptionNote) {
             $order = Order::create([
@@ -88,6 +83,7 @@ class ManualOrderService
             ]);
 
             $subtotal = 0.0;
+            $discount = 0.0;
             $tax = 0.0;
             $requiresRx = false;
 
@@ -112,20 +108,29 @@ class ManualOrderService
                     throw new RuntimeException("{$product->name} has no price set.");
                 }
 
-                $lineSubtotal = (float) $price->selling_price * $item['quantity'];
-                $lineTax = round($lineSubtotal * (float) $price->tax_percentage / 100, 2);
+                $line = LinePricing::price(
+                    (float) $price->selling_price,
+                    $item['quantity'],
+                    (float) $price->tax_percentage,
+                    $item['discount_type'],
+                    $item['discount_value'],
+                    $product->name,
+                );
 
                 OrderItem::create([
                     'order_id' => $order->id,
                     'product_id' => $product->id,
                     'quantity' => $item['quantity'],
                     'unit_price' => $price->selling_price,
+                    'discount_percentage' => $line['discount_percentage'],
+                    'discount_amount' => $line['discount'],
                     'tax_percentage' => $price->tax_percentage,
-                    'total_price' => $lineSubtotal + $lineTax,
+                    'total_price' => $line['total'],
                 ]);
 
-                $subtotal += $lineSubtotal;
-                $tax += $lineTax;
+                $subtotal += $line['gross'];
+                $discount += $line['discount'];
+                $tax += $line['tax'];
                 $requiresRx = $requiresRx || $product->prescription_required;
             }
 
@@ -135,9 +140,9 @@ class ManualOrderService
 
             $order->update([
                 'subtotal_amount' => $subtotal,
-                'discount_amount' => 0,
+                'discount_amount' => $discount,
                 'tax_amount' => $tax,
-                'total_amount' => $subtotal + $tax,
+                'total_amount' => $subtotal - $discount + $tax,
                 'requires_prescription' => $requiresRx,
                 'prescription_note' => $requiresRx ? $prescriptionNote : null,
             ]);

@@ -36,7 +36,7 @@ class DashboardController extends Controller
 
         // This store's own queue: prescriptions routed here by delivery
         // pincode (or on its orders) still needing a review or an order.
-        $pendingPrescriptions = Prescription::handledByFranchise($franchiseId)->needsAction()->count();
+        $pendingPrescriptions = Prescription::handledByFranchise($franchiseId)->needsAction((int) $franchiseId)->count();
 
         $lowStockCount = Inventory::where('franchise_id', $franchiseId)
             ->selectRaw('product_id, SUM(quantity - reserved_quantity) as available')

@@ -83,21 +83,38 @@
 
                 <h2 class="font-display font-semibold">Current sale</h2>
 
-                <div class="max-h-72 space-y-2 overflow-y-auto">
+                <div class="max-h-96 space-y-2 overflow-y-auto">
                     <template x-for="(item, index) in cart" :key="item.id">
-                        <div class="flex items-center justify-between gap-2 border-b border-border pb-2 text-sm">
-                            <div class="flex-1">
-                                <p class="font-medium" x-text="item.name"></p>
-                                <p class="font-code text-xs text-ink-muted">₹<span x-text="item.price"></span> each</p>
+                        <div class="border-b border-border pb-2 text-sm">
+                            <div class="flex items-center justify-between gap-2">
+                                <div class="min-w-0 flex-1">
+                                    <p class="font-medium" x-text="item.name"></p>
+                                    <p class="font-code text-xs text-ink-muted">₹<span x-text="item.price"></span> each</p>
+                                </div>
+                                <input
+                                    type="number" min="1" :max="item.available" aria-label="Quantity"
+                                    x-model.number="item.quantity"
+                                    class="w-14 rounded-lg border border-border px-2 py-1 text-center text-xs"
+                                >
+                                <button type="button" @click="cart.splice(index, 1)" class="text-danger-500 hover:text-danger-600" aria-label="Remove">
+                                    <svg viewBox="0 0 24 24" fill="none" class="h-4 w-4"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                                </button>
                             </div>
-                            <input
-                                type="number" min="1" :max="item.available"
-                                x-model.number="item.quantity"
-                                class="w-14 rounded-lg border border-border px-2 py-1 text-center text-xs"
-                            >
-                            <button type="button" @click="cart.splice(index, 1)" class="text-danger-500 hover:text-danger-600" aria-label="Remove">
-                                <svg viewBox="0 0 24 24" fill="none" class="h-4 w-4"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-                            </button>
+                            <div class="mt-1.5 flex items-center gap-1.5">
+                                <span class="text-xs text-ink-muted">Discount</span>
+                                <span class="inline-flex overflow-hidden rounded-lg border bg-canvas-raised" :class="line(item).error ? 'border-danger-500' : 'border-border'">
+                                    <input type="number" min="0" step="0.01" inputmode="decimal" placeholder="0" aria-label="Discount" x-model="item.discount_value" class="w-14 border-0 bg-transparent px-2 py-1 text-right text-xs focus:outline-none">
+                                    <select x-model="item.discount_type" aria-label="Discount type" class="border-0 border-l border-border bg-transparent px-1 py-1 text-xs focus:outline-none">
+                                        <option value="percent">%</option>
+                                        <option value="amount">₹</option>
+                                    </select>
+                                </span>
+                                <span class="ml-auto font-code text-xs">
+                                    <span x-show="line(item).discount > 0" class="text-success-600">-₹<span x-text="line(item).discount.toFixed(2)"></span></span>
+                                    ₹<span x-text="(line(item).gross - line(item).discount).toFixed(2)"></span>
+                                </span>
+                            </div>
+                            <p x-show="line(item).error" x-text="line(item).error" class="mt-1 text-xs text-danger-600"></p>
                         </div>
                     </template>
                     <p x-show="cart.length === 0" class="py-6 text-center text-sm text-ink-muted">Tap a product to add it.</p>
@@ -108,12 +125,16 @@
                     <div>
                         <input type="hidden" :name="`items[${index}][product_id]`" :value="item.id">
                         <input type="hidden" :name="`items[${index}][quantity]`" :value="item.quantity">
+                        <input type="hidden" :name="`items[${index}][discount_type]`" :value="item.discount_type">
+                        <input type="hidden" :name="`items[${index}][discount_value]`" :value="item.discount_value">
                     </div>
                 </template>
 
-                <div class="flex items-center justify-between border-t border-border pt-3 font-display text-lg font-semibold">
-                    <span>Total</span>
-                    <span>₹<span x-text="cartTotal.toFixed(2)"></span></span>
+                <div class="space-y-1 border-t border-border pt-3 text-sm">
+                    <div class="flex items-center justify-between text-ink-muted"><span>Subtotal</span><span class="font-code">₹<span x-text="totals.gross.toFixed(2)"></span></span></div>
+                    <div x-show="totals.discount > 0" x-cloak class="flex items-center justify-between text-success-600"><span>Discount</span><span class="font-code">-₹<span x-text="totals.discount.toFixed(2)"></span></span></div>
+                    <div class="flex items-center justify-between text-ink-muted"><span>GST</span><span class="font-code">₹<span x-text="totals.tax.toFixed(2)"></span></span></div>
+                    <div class="flex items-center justify-between pt-1 font-display text-lg font-semibold"><span>Total</span><span>₹<span x-text="totals.total.toFixed(2)"></span></span></div>
                 </div>
 
                 <div>
@@ -254,7 +275,7 @@
                     return "Enter the customer's mobile number, or choose an anonymous sale.";
                 },
                 get canSubmit() {
-                    return this.cart.length > 0 && this.customerReady && !(this.hasPrescriptionItem && !this.isPharmacist);
+                    return this.cart.length > 0 && this.cart.every(item => !this.line(item).error) && this.customerReady && !(this.hasPrescriptionItem && !this.isPharmacist);
                 },
                 get filteredProducts() {
                     const q = this.search.trim().toLowerCase();
@@ -263,8 +284,28 @@
                         p.name.toLowerCase().includes(q) || (p.barcode && p.barcode.toLowerCase() === q)
                     ).slice(0, 12);
                 },
-                get cartTotal() {
-                    return this.cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+                // Same sums as LinePricing on the server: the discount comes
+                // off the line, GST is charged on what's left.
+                line(item) {
+                    const round = n => Math.round((n + Number.EPSILON) * 100) / 100;
+                    const gross = round(item.price * (item.quantity || 0));
+                    const value = parseFloat(item.discount_value) || 0;
+                    let discount = 0, error = null;
+                    if (value < 0) error = "A discount can't be negative.";
+                    else if (item.discount_type === 'percent') {
+                        if (value > 100) error = "The discount can't be more than 100%.";
+                        else discount = round(gross * value / 100);
+                    } else if (value > gross) error = `The discount is more than the line (₹${gross.toFixed(2)}).`;
+                    else discount = round(value);
+                    const tax = round((gross - discount) * item.tax / 100);
+                    return { gross, discount, tax, total: round(gross - discount + tax), error };
+                },
+                get totals() {
+                    return this.cart.reduce((sum, item) => {
+                        const line = this.line(item);
+                        for (const key of ['gross', 'discount', 'tax', 'total']) sum[key] += line[key];
+                        return sum;
+                    }, { gross: 0, discount: 0, tax: 0, total: 0 });
                 },
                 get hasPrescriptionItem() {
                     return this.cart.some(item => item.prescription_required);
@@ -275,7 +316,7 @@
                         if (existing.quantity < product.available) existing.quantity++;
                         return;
                     }
-                    this.cart.push({ ...product, quantity: 1 });
+                    this.cart.push({ ...product, quantity: 1, discount_type: 'percent', discount_value: '' });
                     // A scanned barcode should clear the search box so the
                     // next scan starts from an empty field, not a stale query.
                     this.search = '';

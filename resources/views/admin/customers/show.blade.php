@@ -72,9 +72,7 @@
                         @if ($prescription->medicines->isNotEmpty())
                             <p class="mt-1 text-xs text-ink-muted">{{ $prescription->medicines->pluck('medicine_name')->join(', ') }}</p>
                         @endif
-                        @if (! $prescription->order_id)
-                            <a href="{{ route('admin.prescriptions.create-order', $prescription) }}" class="mt-1 inline-block text-xs font-medium text-success-600 hover:text-success-700">Create order →</a>
-                        @endif
+                        <a href="{{ route('admin.prescriptions.create-order', $prescription) }}" class="mt-1 inline-block text-xs font-medium text-success-600 hover:text-success-700">{{ $prescription->order_id ? 'Create another order' : 'Create order' }} →</a>
                     @endif
                 </div>
             @empty

@@ -25,8 +25,13 @@ class PrescriptionController extends Controller
      * serves the customer's pincode, they never asked for an order, or the
      * admin took it over - which the admin reviews and fulfils from head
      * office stock. "Franchise prescriptions" is everything routed to a
-     * franchise, for oversight; any of those without an order yet can be
-     * moved back to admin.
+     * franchise, for oversight; any still waiting for an order can be moved
+     * back to admin.
+     *
+     * In both, the admin can create an order from any approved
+     * prescription, as often as needed, whether or not the customer asked.
+     * Open requests come first, so a repeat request on an old upload
+     * isn't buried under newer ones.
      */
     public function index(Request $request): View
     {
@@ -37,7 +42,8 @@ class PrescriptionController extends Controller
             : Prescription::query()->handledByAdmin();
 
         $prescriptions = $this->filtered($query, $request)
-            ->with(['user:id,name,mobile', 'verifiedBy:id,name', 'medicines', 'address', 'franchise:id,name,type', 'order:id,franchise_id,status'])
+            ->with(['user:id,name,mobile', 'verifiedBy:id,name', 'medicines', 'address', 'franchise:id,name,type', 'orders' => fn ($q) => $q->latest('id')->select('id', 'prescription_id', 'franchise_id', 'status', 'created_at')])
+            ->orderByDesc('order_request_pending')
             ->latest()
             ->paginate(25)
             ->withQueryString();
@@ -56,7 +62,7 @@ class PrescriptionController extends Controller
         $query
             ->when($request->filled('status'), fn ($q) => $q->where('verification_status', $request->string('status')))
             ->when($request->query('show') === 'action', fn ($q) => $q->needsAction())
-            ->when($request->query('show') === 'requested', fn ($q) => $q->whereNotNull('order_requested_at'))
+            ->when($request->query('show') === 'requested', fn ($q) => $q->where('order_request_pending', true))
             ->when($request->filled('franchise_id'), fn ($q) => $q->where('prescriptions.franchise_id', $request->integer('franchise_id')))
             ->when($request->filled('search'), function ($q) use ($request) {
                 $term = '%'.$request->string('search').'%';
@@ -80,7 +86,7 @@ class PrescriptionController extends Controller
         return back()->with('success', 'Prescription '.$request->validated('status').'.');
     }
 
-    /** Take a franchise-routed prescription (no order yet) into the admin's own queue. */
+    /** Take a franchise-routed prescription that's still waiting for an order into the admin's own queue. */
     public function moveToAdmin(Prescription $prescription): RedirectResponse
     {
         try {

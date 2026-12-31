@@ -60,7 +60,8 @@
 
         {{-- Tap "Request order" on any prescription (even before it's
              approved), pick where to deliver, and the pharmacy serving
-             that pincode prepares the order. --}}
+             that pincode prepares the order. The same prescription can be
+             ordered from again, any number of times. --}}
         <div class="sf-reveal mt-5 space-y-3">
             @forelse ($prescriptions as $prescription)
                 <div class="rounded-xl border border-line bg-white/50 p-3 text-sm" wire:key="rx-{{ $prescription->id }}">
@@ -71,10 +72,13 @@
                             </span>
                             <div>
                                 <p class="text-xs text-ink-faint">{{ $prescription->created_at->format('d M Y, h:i A') }}</p>
-                                @if ($prescription->order_id)
-                                    <a href="{{ route('storefront.orders') }}" wire:navigate class="text-xs font-semibold text-brand hover:underline">Order #{{ $prescription->order_id }} created &rarr;</a>
-                                @elseif ($prescription->order_requested_at)
-                                    <p class="text-xs font-medium text-leaf-700">Order requested{{ $prescription->address ? ' · deliver to '.$prescription->address->city.' '.$prescription->address->pincode : '' }}</p>
+                                @if ($prescription->order_request_pending)
+                                    <p class="text-xs font-medium text-leaf-700">{{ $prescription->orders->isEmpty() ? 'Order requested' : 'New order requested' }}{{ $prescription->address ? ' · deliver to '.$prescription->address->city.' '.$prescription->address->pincode : '' }}</p>
+                                @endif
+                                @if ($prescription->orders->isNotEmpty())
+                                    <a href="{{ route('storefront.orders') }}" wire:navigate class="text-xs font-semibold text-brand hover:underline">
+                                        {{ $prescription->orders->count() === 1 ? 'Order' : 'Orders' }} {{ $prescription->orders->take(3)->map(fn ($o) => '#'.$o->id)->join(', ') }}{{ $prescription->orders->count() > 3 ? ' and '.($prescription->orders->count() - 3).' more' : '' }} &rarr;
+                                    </a>
                                 @endif
                             </div>
                         </div>
@@ -83,8 +87,8 @@
                                 {{ ucfirst($prescription->verification_status) }}
                             </span>
                             @if ($prescription->canRequestOrder() && $requestingId !== $prescription->id)
-                                <button type="button" wire:click="startRequest({{ $prescription->id }})" class="rounded-full {{ $prescription->order_requested_at ? 'border border-line px-3.5 py-1.5 text-xs font-semibold text-ink-soft hover:border-brand hover:text-brand' : 'bg-brand px-4 py-1.5 text-xs font-semibold text-white' }}">
-                                    {{ $prescription->order_requested_at ? 'Change address' : 'Request order' }}
+                                <button type="button" wire:click="startRequest({{ $prescription->id }})" class="rounded-full {{ $prescription->order_request_pending ? 'border border-line px-3.5 py-1.5 text-xs font-semibold text-ink-soft hover:border-brand hover:text-brand' : 'bg-brand px-4 py-1.5 text-xs font-semibold text-white' }}">
+                                    {{ $prescription->order_request_pending ? 'Change address' : ($prescription->orders->isEmpty() ? 'Request order' : 'Order again') }}
                                 </button>
                             @endif
                         </div>

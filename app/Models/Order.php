@@ -17,7 +17,7 @@ class Order extends Model
     use HasFactory, LogsActivity;
 
     protected $fillable = [
-        'order_type', 'user_id', 'created_by', 'franchise_id', 'address_id', 'fulfillment_type', 'status',
+        'order_type', 'user_id', 'created_by', 'franchise_id', 'address_id', 'prescription_id', 'fulfillment_type', 'status',
         'walk_in_customer_name', 'walk_in_customer_phone', 'prescription_note',
         'subtotal_amount', 'discount_amount', 'tax_amount', 'delivery_charge',
         'total_amount', 'requires_prescription', 'confirmed_at', 'prepared_at',
@@ -101,6 +101,13 @@ class Order extends Model
         return $this->hasMany(CustomerPayment::class);
     }
 
+    /** The prescription this order was made from - one prescription can have many orders. */
+    public function prescription(): BelongsTo
+    {
+        return $this->belongsTo(Prescription::class);
+    }
+
+    /** Prescriptions whose latest order is this one. */
     public function prescriptions(): HasMany
     {
         return $this->hasMany(Prescription::class);

@@ -22,7 +22,7 @@ class ReportController extends Controller
         if ($request->query('format') === 'csv') {
             return $this->csvResponse(
                 'sales-register.csv',
-                ['Date', 'Order ID', 'Invoice Number', 'Franchise', 'Channel', 'Subtotal', 'Tax', 'Total'],
+                ['Date', 'Order ID', 'Invoice Number', 'Franchise', 'Channel', 'Subtotal', 'Discount', 'Tax', 'Total'],
                 $rows->map(fn ($row) => array_values($row)),
             );
         }

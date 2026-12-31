@@ -6,6 +6,7 @@ use App\Mcp\Tools\AdminTool;
 use App\Models\Address;
 use App\Models\User;
 use App\Services\Customers\CustomerService;
+use App\Services\Orders\LinePricing;
 use App\Services\Orders\ManualOrderService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Facades\DB;
@@ -14,7 +15,7 @@ use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Attributes\Description;
 use RuntimeException;
 
-#[Description('Places a delivery order for a customer (a phone / WhatsApp order), exactly like Orders > Create order in the portal: priced at the default catalogue price, confirmed, routed to the store serving the delivery pincode (or the store given), stock reserved there. Give customer_id, or mobile (+ name if it\'s a new customer). Give address_id, or a new address. Prescription medicines need a prescription_note. Confirm the items, address and payment with the user before placing.')]
+#[Description('Places a delivery order for a customer (a phone / WhatsApp order), exactly like Orders > Create order in the portal: priced at the default catalogue price, confirmed, routed to the store serving the delivery pincode (or the store given), stock reserved there. Give customer_id, or mobile (+ name if it\'s a new customer). Give address_id, or a new address. Any medicine can carry its own discount. Prescription medicines need a prescription_note. Confirm the items, address and payment with the user before placing.')]
 class CreateDeliveryOrder extends AdminTool
 {
     protected bool $writes = true;
@@ -37,6 +38,8 @@ class CreateDeliveryOrder extends AdminTool
             'items' => $schema->array()->items($schema->object([
                 'product_id' => $schema->integer()->required(),
                 'quantity' => $schema->integer()->required(),
+                'discount_type' => $schema->string()->enum(LinePricing::DISCOUNT_TYPES)->description('Discount on this medicine: percent, or amount = rupees off the whole line.'),
+                'discount_value' => $schema->number()->description('The percentage (0-100) or the rupees off the line. Only when the user asked for a discount.'),
             ]))->required(),
             'payment_mode' => $schema->string()->enum(ManualOrderService::PAYMENT_MODES)->description('cod = cash on delivery (marked paid on delivery); upi / card / netbanking / pos_cash = already paid.')->required(),
             'payment_reference' => $schema->string()->description('Transaction reference for a prepaid order.'),
@@ -51,6 +54,8 @@ class CreateDeliveryOrder extends AdminTool
             'items' => ['required', 'array', 'min:1', 'max:100'],
             'items.*.product_id' => ['required', 'integer'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:1000'],
+            'items.*.discount_type' => ['nullable', 'in:percent,amount'],
+            'items.*.discount_value' => ['nullable', 'numeric', 'min:0'],
             'address.pincode' => ['nullable', 'digits:6'],
         ]);
 
@@ -93,7 +98,8 @@ class CreateDeliveryOrder extends AdminTool
             'customer' => ['id' => $order->user_id, 'name' => $order->user?->name],
             'store' => $order->franchise?->name ?? 'none covers this pincode - assign it with assign_order_to_store',
             'delivery_to' => $order->address?->only(['line1', 'city', 'pincode']),
-            'items' => $order->items->map(fn ($i) => ['product' => $i->product?->name, 'quantity' => $i->quantity, 'unit_price' => $i->unit_price, 'line_total' => $i->total_price]),
+            'items' => $order->items->map(fn ($i) => ['product' => $i->product?->name, 'quantity' => $i->quantity, 'unit_price' => $i->unit_price, 'discount' => $i->discount_amount, 'line_total' => $i->total_price]),
+            'discount' => $order->discount_amount,
             'total' => $order->total_amount,
             'payment' => $order->payments->first()?->only(['payment_mode', 'status']),
             'portal_url' => route('admin.orders.show', $order),

@@ -19,9 +19,23 @@
             @if ($prescription->address)
                 <p class="mt-2 text-xs text-ink-muted">
                     Customer asked for delivery to <span class="font-medium text-ink">{{ $prescription->address->line1 }}, {{ $prescription->address->city }} {{ $prescription->address->pincode }}</span>
-                    @if ($prescription->order_requested_at)
+                    @if ($prescription->order_request_pending && $prescription->order_requested_at)
                         &bull; requested {{ $prescription->order_requested_at->diffForHumans() }}
                     @endif
+                </p>
+            @endif
+            @if ($isAdmin && ! $prescription->order_request_pending)
+                <p class="mt-2 text-xs text-ink-muted">The customer isn't waiting for an order right now - you're creating this one for them.</p>
+            @elseif ($isAdmin && $prescription->franchise)
+                <p class="mt-2 text-xs text-ink-muted">This request was sent to <span class="font-medium text-ink">{{ $prescription->franchise->name }}</span>. Creating the order here answers it from head office instead.</p>
+            @endif
+            @if ($prescription->orders->isNotEmpty())
+                <p class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted">
+                    Already ordered from this prescription:
+                    @foreach ($prescription->orders->take(5) as $made)
+                        <a href="{{ route($isAdmin ? 'admin.orders.show' : 'franchise.orders.show', $made->id) }}" target="_blank" class="font-semibold text-primary-700 hover:underline">#{{ $made->id }}</a><span>({{ $made->created_at->format('d M Y') }})</span>
+                    @endforeach
+                    @if ($prescription->orders->count() > 5) <span>and {{ $prescription->orders->count() - 5 }} earlier</span> @endif
                 </p>
             @endif
             <a href="{{ route($isAdmin ? 'admin.prescriptions.show' : 'franchise.prescriptions.file', $prescription) }}" target="_blank" class="mt-3 inline-flex text-xs font-semibold text-primary-600 hover:text-primary-700">Open prescription file &rarr;</a>
@@ -117,6 +131,26 @@
                             </button>
                         @endif
                     </div>
+
+                    @if ($line['product_id'])
+                        @if ($priced[$index])
+                            <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border pt-3 text-xs">
+                                <span class="font-code text-ink-muted">₹{{ number_format($line['price'], 2) }} each &middot; GST {{ rtrim(rtrim(number_format($line['tax'], 2), '0'), '.') }}%</span>
+                                <x-portal.discount-input :index="$index" />
+                                <span class="ml-auto font-code text-sm">
+                                    @if ($priced[$index]['discount'] > 0)
+                                        <span class="mr-1 text-xs text-success-600">-₹{{ number_format($priced[$index]['discount'], 2) }}</span>
+                                    @endif
+                                    ₹{{ number_format($priced[$index]['total'], 2) }}
+                                </span>
+                            </div>
+                            @if ($priced[$index]['error'])
+                                <p class="mt-1.5 text-xs text-danger-600">{{ $priced[$index]['error'] }}</p>
+                            @endif
+                        @else
+                            <p class="mt-2 text-xs text-danger-600">No price is set for this product yet, so it can't be ordered.</p>
+                        @endif
+                    @endif
                 </div>
             @endforeach
         </div>
@@ -177,6 +211,17 @@
             @endif
         @endif
     </div>
+
+    @if ($totals['total'] > 0 || $totals['discount'] > 0)
+        <dl class="mt-6 max-w-sm space-y-1 rounded-xl border border-border bg-canvas-raised p-5 text-sm">
+            <div class="flex justify-between"><dt class="text-ink-muted">Subtotal</dt><dd class="font-code">₹{{ number_format($totals['gross'], 2) }}</dd></div>
+            @if ($totals['discount'] > 0)
+                <div class="flex justify-between text-success-600"><dt>Discount</dt><dd class="font-code">-₹{{ number_format($totals['discount'], 2) }}</dd></div>
+            @endif
+            <div class="flex justify-between"><dt class="text-ink-muted">GST</dt><dd class="font-code">₹{{ number_format($totals['tax'], 2) }}</dd></div>
+            <div class="flex justify-between pt-1 font-display text-lg font-semibold"><dt>Total</dt><dd>₹{{ number_format($totals['total'], 2) }}</dd></div>
+        </dl>
+    @endif
 
     <button wire:click="submit" wire:loading.attr="disabled" wire:target="submit" class="mt-6 rounded-lg bg-primary-500 px-5 py-2.5 text-sm font-medium text-white hover:bg-primary-600">
         <span wire:loading.remove wire:target="submit">Create order</span>

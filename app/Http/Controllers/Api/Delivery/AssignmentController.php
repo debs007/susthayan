@@ -13,6 +13,7 @@ use App\Services\Orders\OrderFulfillmentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 /**
@@ -86,10 +87,13 @@ class AssignmentController extends Controller
             ], 422);
         }
 
-        $assignment->update(['status' => 'picked_up', 'picked_up_at' => now()]);
-
         try {
-            $this->fulfillment->transition($assignment->order, 'out_for_delivery');
+            // Together, so an order that can't go out (called back by the
+            // store, say) doesn't leave the assignment marked picked up.
+            DB::transaction(function () use ($assignment) {
+                $assignment->update(['status' => 'picked_up', 'picked_up_at' => now()]);
+                $this->fulfillment->transition($assignment->order, 'out_for_delivery');
+            });
         } catch (RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
@@ -111,14 +115,15 @@ class AssignmentController extends Controller
         // isn't public, served through the app rather than a bare URL.
         $path = $request->file('proof_of_delivery')->store('proof-of-delivery/'.$assignment->order_id, 'local');
 
-        $assignment->update([
-            'status' => 'delivered',
-            'delivered_at' => now(),
-            'proof_of_delivery_path' => $path,
-        ]);
-
         try {
-            $this->fulfillment->transition($assignment->order, 'delivered');
+            DB::transaction(function () use ($assignment, $path) {
+                $assignment->update([
+                    'status' => 'delivered',
+                    'delivered_at' => now(),
+                    'proof_of_delivery_path' => $path,
+                ]);
+                $this->fulfillment->transition($assignment->order, 'delivered');
+            });
         } catch (RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         } catch (InsufficientStockException $e) {

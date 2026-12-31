@@ -14,6 +14,7 @@ use App\Models\Product;
 use App\Models\User;
 use App\Services\Invoicing\InvoiceService;
 use App\Services\Inventory\StockService;
+use App\Services\Orders\LinePricing;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -36,7 +37,7 @@ class PosSaleService
      * $franchiseId is the selling store - the staff member's own franchise
      * by default; the admin's counter sells as the head office.
      *
-     * @param  array<int, array{product_id: int, quantity: int}>  $items
+     * @param  array<int, array{product_id: int, quantity: int, discount_type?: ?string, discount_value?: mixed}>  $items  discount on that medicine: 'percent' or 'amount' (rupees off the line)
      */
     public function sell(
         User $staff,
@@ -82,6 +83,7 @@ class PosSaleService
             ]);
 
             $subtotal = 0.0;
+            $discount = 0.0;
             $tax = 0.0;
 
             foreach ($lines as $line) {
@@ -90,18 +92,22 @@ class PosSaleService
                     'product_id' => $line['product_id'],
                     'quantity' => $line['quantity'],
                     'unit_price' => $line['unit_price'],
+                    'discount_percentage' => $line['discount_percentage'],
+                    'discount_amount' => $line['discount'],
                     'tax_percentage' => $line['tax_percentage'],
-                    'total_price' => $line['line_total'],
+                    'total_price' => $line['total'],
                 ]);
 
-                $subtotal += $line['line_subtotal'];
-                $tax += $line['line_tax'];
+                $subtotal += $line['gross'];
+                $discount += $line['discount'];
+                $tax += $line['tax'];
             }
 
             $order->update([
                 'subtotal_amount' => $subtotal,
+                'discount_amount' => $discount,
                 'tax_amount' => $tax,
-                'total_amount' => $subtotal + $tax,
+                'total_amount' => $subtotal - $discount + $tax,
             ]);
 
             // No reservation step - straight to the real FEFO deduction.
@@ -126,8 +132,8 @@ class PosSaleService
     }
 
     /**
-     * @param  array<int, array{product_id: int, quantity: int}>  $items
-     * @return array<int, array{product_id: int, quantity: int, unit_price: float, tax_percentage: float, line_subtotal: float, line_tax: float, line_total: float, prescription_required: bool}>
+     * @param  array<int, array{product_id: int, quantity: int, discount_type?: ?string, discount_value?: mixed}>  $items
+     * @return array<int, array{product_id: int, quantity: int, unit_price: float, tax_percentage: float, gross: float, discount: float, discount_percentage: ?float, tax: float, total: float, prescription_required: bool}>
      */
     private function priceAndCheckLines(int $franchiseId, array $items): array
     {
@@ -158,19 +164,20 @@ class PosSaleService
                 throw new RuntimeException("No price configured for product #{$product->id}.");
             }
 
-            $lineSubtotal = (float) $price->selling_price * $item['quantity'];
-            $lineTax = round($lineSubtotal * (float) $price->tax_percentage / 100, 2);
-
             $lines[] = [
                 'product_id' => $product->id,
                 'quantity' => $item['quantity'],
                 'unit_price' => $price->selling_price,
                 'tax_percentage' => $price->tax_percentage,
-                'line_subtotal' => $lineSubtotal,
-                'line_tax' => $lineTax,
-                'line_total' => $lineSubtotal + $lineTax,
                 'prescription_required' => $product->prescription_required,
-            ];
+            ] + LinePricing::price(
+                (float) $price->selling_price,
+                (int) $item['quantity'],
+                (float) $price->tax_percentage,
+                $item['discount_type'] ?? null,
+                $item['discount_value'] ?? null,
+                $product->name,
+            );
         }
 
         return $lines;

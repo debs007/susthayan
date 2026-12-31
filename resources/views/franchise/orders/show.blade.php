@@ -84,6 +84,7 @@
                     <div class="flex items-center justify-between border-b border-border py-2 text-sm last:border-0 last:pb-0">
                         <div>
                             <p>{{ $item->product?->name ?? "Product #{$item->product_id}" }}</p>
+                            <x-portal.line-discount :item="$item" class="block" />
                             <p class="text-xs text-ink-muted">Qty {{ $item->quantity }} &bull; Have {{ $item->available_quantity >= \App\Services\Inventory\StockService::UNLIMITED ? 'unlimited' : $item->available_quantity }}</p>
                         </div>
                         <div class="flex items-center gap-3">
@@ -111,18 +112,20 @@
             <form method="POST" action="{{ route('franchise.orders.status', $order) }}" class="flex items-center gap-2">
                 @csrf
                 @method('PATCH')
-                <select name="status" class="rounded-lg border border-border px-2 py-1.5 text-xs focus:border-primary-500 focus:outline-none">
-                    @foreach ($nextStatuses as $next)
-                        <option value="{{ $next }}">Mark {{ str_replace('_', ' ', $next) }}</option>
-                    @endforeach
-                </select>
+                <x-portal.status-options :options="$nextStatuses" :suggested="$suggestedStatus" />
                 <button type="submit" class="rounded-lg bg-primary-500 px-3 py-1.5 text-xs font-medium text-white hover:bg-primary-600">Go</button>
             </form>
+            <p class="mt-2 text-xs text-ink-muted">Move it to any status, forwards or back - you don't have to go step by step. Moving a shipped order back returns its stock to your shelf.</p>
+        @elseif ($order->fulfillment_type->value === 'pos')
+            <p class="text-sm text-ink-muted">Counter sale, completed on the spot. The admin can change its status if it needs correcting.</p>
+        @else
+            <p class="text-sm text-ink-muted">Only the admin can change the status of this order now.</p>
         @endif
 
-        @if ($order->deliveryAssignments->isNotEmpty())
+        @php $activeDelivery = $order->deliveryAssignments->last(fn ($a) => $a->status !== \App\Enums\DeliveryAssignmentStatus::Failed); @endphp
+        @if ($activeDelivery)
             <p class="mt-3 text-sm text-ink-muted">
-                Delivery: {{ $order->deliveryAssignments->first()->deliveryAgent?->name ?? 'Unassigned' }}
+                Delivery: {{ $activeDelivery->deliveryAgent?->name ?? 'Unassigned' }}
             </p>
         @elseif ($order->status->value === 'ready_for_dispatch' && $order->fulfillment_type->value === 'delivery')
             <form method="POST" action="{{ route('franchise.orders.assign-delivery', $order) }}" class="mt-3 flex items-center gap-2">

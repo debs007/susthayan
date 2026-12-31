@@ -273,7 +273,17 @@
     position: relative;
     z-index: 10;
 }
-.portal :is(.glass, .rounded-xl.bg-canvas-raised):not(:has(.fixed)):focus-within {
+/* Never the popovers themselves: they're positioned absolutely, and turning
+   one relative the moment something inside it takes focus moves it out from
+   under the pointer - the click on "Sign out" then lands on nothing. */
+.portal :is(.glass, .rounded-xl.bg-canvas-raised):not(:has(.fixed), .absolute, .fixed, .glass-pop):focus-within {
+    position: relative;
+    z-index: 15;
+}
+
+/* Same for rows in an animated list: each is its own stacking context, so
+   a row's search results would open underneath the next row. */
+.portal .list-rise > :focus-within {
     position: relative;
     z-index: 15;
 }

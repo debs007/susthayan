@@ -17,7 +17,8 @@ use Symfony\Component\HttpFoundation\Response;
  * The franchise's own prescriptions: routed here because the customer's
  * delivery pincode is one this store serves, or attached at checkout to an
  * order this store fulfils. A pharmacist reviews them; once approved the
- * store creates the order from them (limited to what's in stock).
+ * store creates the order the customer asked for (limited to what's in
+ * stock) - and another each time the customer asks again.
  */
 class PrescriptionController extends Controller
 {
@@ -30,7 +31,7 @@ class PrescriptionController extends Controller
 
         $query = Prescription::query()
             ->handledByFranchise($franchiseId)
-            ->when($tab === 'action', fn ($q) => $q->needsAction())
+            ->when($tab === 'action', fn ($q) => $q->needsAction($franchiseId))
             ->when($request->filled('status'), fn ($q) => $q->where('verification_status', $request->string('status')))
             ->when($request->filled('search'), function ($q) use ($request) {
                 $term = '%'.$request->string('search').'%';
@@ -38,7 +39,8 @@ class PrescriptionController extends Controller
             });
 
         $prescriptions = DateRange::apply($query, $request, 'prescriptions.created_at')
-            ->with(['user:id,name,mobile', 'verifiedBy:id,name', 'medicines', 'address', 'order:id,franchise_id,status'])
+            ->with(['user:id,name,mobile', 'verifiedBy:id,name', 'medicines', 'address', 'orders' => fn ($q) => $q->where('franchise_id', $franchiseId)->latest('id')->select('id', 'prescription_id', 'franchise_id', 'status', 'created_at')])
+            ->orderByDesc('order_request_pending')
             ->latest()
             ->paginate(25)
             ->withQueryString();
@@ -46,7 +48,7 @@ class PrescriptionController extends Controller
         return view('franchise.prescriptions.index', [
             'tab' => $tab,
             'prescriptions' => $prescriptions,
-            'actionCount' => Prescription::handledByFranchise($franchiseId)->needsAction()->count(),
+            'actionCount' => Prescription::handledByFranchise($franchiseId)->needsAction($franchiseId)->count(),
             'canVerify' => $request->user()->hasRole('Pharmacist'),
         ]);
     }

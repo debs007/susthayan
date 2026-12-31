@@ -87,6 +87,7 @@ class PosController extends Controller
                 'name' => $product->name,
                 'barcode' => $product->barcode,
                 'price' => $price?->selling_price,
+                'tax' => (float) ($price?->tax_percentage ?? 0),
                 'prescription_required' => $product->prescription_required,
                 'available' => $unlimited ? StockService::UNLIMITED : (int) ($stock[$product->id] ?? 0),
             ];

@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\Customers\CustomerService;
 use App\Services\Inventory\StockService;
 use App\Services\Orders\FranchiseAssignmentService;
+use App\Services\Orders\LinePricing;
 use App\Services\Orders\ManualOrderService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -52,7 +53,7 @@ class CreateDeliveryOrder extends Component
     public string $search = '';
     public array $results = [];
 
-    /** @var array<int, array{product_id: int, name: string, price: float, mrp: float, tax: float, rx: bool, quantity: int}> */
+    /** @var array<int, array{product_id: int, name: string, price: float, mrp: float, tax: float, rx: bool, quantity: int, discount_type: string, discount_value: mixed}> */
     public array $lines = [];
 
     /** "auto" (by delivery pincode) or a franchise id. */
@@ -186,10 +187,18 @@ class CreateDeliveryOrder extends Component
             'tax' => (float) $price->tax_percentage,
             'rx' => (bool) $product->prescription_required,
             'quantity' => 1,
+            'discount_type' => 'percent',
+            'discount_value' => '',
         ];
 
         $this->search = '';
         $this->results = [];
+    }
+
+    /** A quantity or discount was corrected - the last attempt's error no longer applies. */
+    public function updatedLines(): void
+    {
+        $this->errorMessage = null;
     }
 
     public function removeLine(int $index): void
@@ -260,7 +269,12 @@ class CreateDeliveryOrder extends Component
                 return $orders->placeDeliveryOrder(
                     customer: $customer,
                     address: $address,
-                    items: collect($this->lines)->map(fn ($l) => ['product_id' => $l['product_id'], 'quantity' => max(1, (int) $l['quantity'])])->all(),
+                    items: collect($this->lines)->map(fn ($l) => [
+                        'product_id' => $l['product_id'],
+                        'quantity' => max(1, (int) $l['quantity']),
+                        'discount_type' => $l['discount_type'],
+                        'discount_value' => $l['discount_value'],
+                    ])->all(),
                     paymentMode: $this->paymentMode,
                     createdBy: auth('web')->user(),
                     franchiseId: $this->fulfiller === 'auto' ? null : (int) $this->fulfiller,
@@ -299,12 +313,22 @@ class CreateDeliveryOrder extends Component
             : Franchise::find((int) $this->fulfiller);
 
         $lines = collect($this->lines)->map(function ($line) use ($stock, $store) {
-            $qty = max(1, (int) $line['quantity']);
-            $subtotal = $line['price'] * $qty;
+            $args = [(float) $line['price'], max(1, (int) $line['quantity']), (float) $line['tax']];
+
+            try {
+                $priced = LinePricing::price(...$args, discountType: $line['discount_type'], discountValue: $line['discount_value'], name: $line['name']);
+                $error = null;
+            } catch (RuntimeException $e) {
+                $priced = LinePricing::price(...$args);
+                $error = $e->getMessage();
+            }
 
             return $line + [
-                'subtotal' => $subtotal,
-                'tax_amount' => round($subtotal * $line['tax'] / 100, 2),
+                'subtotal' => $priced['gross'],
+                'discount' => $priced['discount'],
+                'tax_amount' => $priced['tax'],
+                'total' => $priced['total'],
+                'discount_error' => $error,
                 'available' => $store ? $stock->available($store->id, $line['product_id']) : null,
             ];
         });
@@ -316,6 +340,7 @@ class CreateDeliveryOrder extends Component
             'stockLimited' => $store ? $stock->isStockLimited($store->id) : false,
             'pricedLines' => $lines,
             'subtotal' => $lines->sum('subtotal'),
+            'discount' => $lines->sum('discount'),
             'tax' => $lines->sum('tax_amount'),
             'needsRx' => $lines->contains('rx', true),
             'stores' => Franchise::query()->where('status', 'active')->orderByRaw("type = 'head_office' desc")->orderBy('name')->get(['id', 'name', 'type', 'city']),

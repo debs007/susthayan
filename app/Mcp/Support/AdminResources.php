@@ -82,7 +82,7 @@ final class AdminResources
             'supplier_invoices' => ['model' => Models\SupplierInvoice::class, 'about' => 'Supplier invoices.', 'search' => ['invoice_number'], 'with' => ['supplier', 'purchaseOrder', 'payments']],
             'supplier_payments' => ['model' => Models\SupplierPayment::class, 'about' => 'Payments to suppliers.', 'with' => ['supplier', 'invoice']],
             'franchise_settlements' => ['model' => Models\FranchiseSettlement::class, 'about' => 'Franchise payouts. Use generate_settlements / release_settlement.', 'with' => ['franchise']],
-            'prescriptions' => ['model' => Models\Prescription::class, 'about' => 'Uploaded prescriptions. franchise_id null = in the admin queue. Use review_prescription / move_prescription_to_admin.', 'with' => ['user', 'franchise', 'medicines', 'order', 'address']],
+            'prescriptions' => ['model' => Models\Prescription::class, 'about' => 'Uploaded prescriptions. franchise_id null = in the admin queue. order_request_pending = the customer is waiting for an order; order_request_count = how often they have asked. One prescription can have many orders (orders.prescription_id); order_id is the latest. Use review_prescription / move_prescription_to_admin.', 'with' => ['user', 'franchise', 'medicines', 'order', 'orders', 'address']],
             'prescription_medicines' => ['model' => Models\PrescriptionMedicine::class, 'about' => 'Medicines transcribed from prescriptions.'],
             'wallets' => ['model' => Models\Wallet::class, 'about' => 'Customer wallets.', 'with' => ['user']],
             'wallet_transactions' => ['model' => Models\WalletTransaction::class, 'about' => 'Wallet credits and debits.', 'with' => ['wallet', 'order']],

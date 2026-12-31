@@ -102,7 +102,7 @@ class HealthRecordsPage extends Component
 
         $vitals = Vital::where('user_id', $userId)->latest('recorded_at')->limit(20)->get();
         $records = HealthRecord::where('user_id', $userId)->latest('record_date')->limit(20)->get();
-        $prescriptions = Prescription::where('user_id', $userId)->with('address')->latest()->limit(20)->get();
+        $prescriptions = Prescription::where('user_id', $userId)->with(['address', 'orders' => fn ($q) => $q->latest('id')->select('id', 'prescription_id', 'status', 'created_at')])->orderByDesc('order_request_pending')->latest()->limit(20)->get();
         $addresses = auth('web')->user()->addresses()->orderByDesc('is_default')->get();
 
         return view('livewire.storefront.health-records-page', compact('vitals', 'records', 'prescriptions', 'addresses'))

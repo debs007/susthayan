@@ -19,6 +19,11 @@ class CreatePosSaleRequest extends FormRequest
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['required', 'integer', 'exists:products,id'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:1000'],
+            // Optional discount on that medicine: a percentage, or rupees
+            // off the whole line. Range-checked against the line itself
+            // in LinePricing.
+            'items.*.discount_type' => ['nullable', 'in:percent,amount'],
+            'items.*.discount_value' => ['nullable', 'numeric', 'min:0'],
             'payment_mode' => ['required', 'in:cash,upi,card'],
             'customer_id' => ['nullable', 'integer', 'exists:users,id'],
             'walk_in_name' => ['nullable', 'string', 'max:255'],
@@ -31,6 +36,11 @@ class CreatePosSaleRequest extends FormRequest
             'new_customer_name' => ['nullable', 'string', 'max:255'],
             'new_customer_email' => ['nullable', 'email', 'max:255'],
         ];
+    }
+
+    public function attributes(): array
+    {
+        return ['items.*.discount_value' => 'discount', 'items.*.quantity' => 'quantity'];
     }
 
     public function withValidator(Validator $validator): void

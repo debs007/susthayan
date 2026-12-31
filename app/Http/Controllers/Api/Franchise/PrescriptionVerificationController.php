@@ -47,6 +47,7 @@ class PrescriptionVerificationController extends Controller
             'rejection_reason' => $request->validated('status') === 'rejected'
                 ? $request->validated('rejection_reason')
                 : null,
+            ...($request->validated('status') === 'rejected' ? ['order_request_pending' => false] : []),
         ]);
 
         // Only on approval - replaces rather than appends, so correcting

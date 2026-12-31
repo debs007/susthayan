@@ -122,9 +122,18 @@
                                         &middot; <span class="{{ $short ? 'text-danger-600' : '' }}">{{ $line['available'] >= $unlimited ? 'always in stock' : $line['available'].' in stock at '.$store->name }}</span>
                                     @endif
                                 </p>
+                                <div class="mt-1.5 flex flex-wrap items-center gap-2">
+                                    <x-portal.discount-input :index="$index" />
+                                    @if ($line['discount'] > 0)
+                                        <span class="font-code text-xs text-success-600">-₹{{ number_format($line['discount'], 2) }}</span>
+                                    @endif
+                                    @if ($line['discount_error'])
+                                        <span class="text-xs text-danger-600">{{ $line['discount_error'] }}</span>
+                                    @endif
+                                </div>
                             </div>
                             <input type="number" min="1" wire:model.live.debounce.400ms="lines.{{ $index }}.quantity" class="w-20 rounded-lg border border-border px-2 py-1.5 text-center text-sm focus:border-primary-500 focus:outline-none">
-                            <p class="w-24 text-right font-code text-sm">₹{{ number_format($line['subtotal'] + $line['tax_amount'], 2) }}</p>
+                            <p class="w-24 text-right font-code text-sm">₹{{ number_format($line['total'], 2) }}</p>
                             <button type="button" wire:click="removeLine({{ $index }})" class="text-ink-muted hover:text-danger-500" aria-label="Remove">
                                 <svg viewBox="0 0 24 24" fill="none" class="h-4 w-4"><path d="M6 6l12 12M6 18L18 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
                             </button>
@@ -184,9 +193,12 @@
 
                 <dl class="mt-4 space-y-1 border-t border-border pt-3 text-sm">
                     <div class="flex justify-between"><dt class="text-ink-muted">Subtotal</dt><dd class="font-code">₹{{ number_format($subtotal, 2) }}</dd></div>
+                    @if ($discount > 0)
+                        <div class="flex justify-between text-success-600"><dt>Discount</dt><dd class="font-code">-₹{{ number_format($discount, 2) }}</dd></div>
+                    @endif
                     <div class="flex justify-between"><dt class="text-ink-muted">GST</dt><dd class="font-code">₹{{ number_format($tax, 2) }}</dd></div>
                     <div class="flex justify-between"><dt class="text-ink-muted">Delivery</dt><dd class="font-code">₹0.00</dd></div>
-                    <div class="flex justify-between pt-1 font-display text-lg font-semibold"><dt>Total</dt><dd>₹{{ number_format($subtotal + $tax, 2) }}</dd></div>
+                    <div class="flex justify-between pt-1 font-display text-lg font-semibold"><dt>Total</dt><dd>₹{{ number_format($subtotal - $discount + $tax, 2) }}</dd></div>
                 </dl>
 
                 <button

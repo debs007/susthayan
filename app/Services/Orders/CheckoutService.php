@@ -127,9 +127,7 @@ class CheckoutService
                 'total_amount' => max(0, $subtotal + $tax - $discount),
             ]);
 
-            if ($prescription) {
-                $prescription->update(['order_id' => $order->id]);
-            }
+            $prescription?->markOrdered($order);
 
             $cart->items()->delete();
             // Coupon lives on the cart, not the (now-empty) cart's items -
@@ -166,9 +164,10 @@ class CheckoutService
     }
 
     /**
-     * $items is a list of ['product_id' => int, 'quantity' => int] -
-     * admin's own matching of the pharmacist's transcribed medicine
-     * names to actual catalogue products, with quantities. This is never
+     * $items is a list of ['product_id' => int, 'quantity' => int] with an
+     * optional 'discount_type' ('percent' | 'amount') and 'discount_value'
+     * for that medicine - admin's own matching of the pharmacist's
+     * transcribed medicine names to actual catalogue products. This is never
      * routed through a payment gateway at all - it's an admin directly
      * creating a confirmed order on the customer's behalf from an
      * already-approved prescription, not a customer checking out - so
@@ -179,6 +178,11 @@ class CheckoutService
      * prescription was routed there by pincode), or the head office when
      * the admin made it. Stock is reserved there. Null keeps the old
      * behaviour - assigned by delivery pincode, or left for the admin.
+     *
+     * A prescription can be ordered from any number of times. The admin
+     * does so freely; a franchise answers one customer request with one
+     * order ($requireOpenRequest), so a double click or two people working
+     * the same request can't produce two.
      */
     public function placeOrderFromPrescription(
         User $user,
@@ -187,14 +191,29 @@ class CheckoutService
         string $fulfillmentType,
         ?int $addressId,
         ?int $franchiseId = null,
+        ?User $createdBy = null,
+        bool $requireOpenRequest = false,
     ): Order {
         if ($items === []) {
             throw new RuntimeException('At least one item is required.');
         }
 
-        return DB::transaction(function () use ($user, $prescription, $items, $fulfillmentType, $addressId, $franchiseId) {
+        $items = LinePricing::combine($items);
+
+        return DB::transaction(function () use ($user, $prescription, $items, $fulfillmentType, $addressId, $franchiseId, $createdBy, $requireOpenRequest) {
+            $prescription = Prescription::whereKey($prescription->id)->lockForUpdate()->firstOrFail();
+
+            if ($prescription->verification_status !== 'approved') {
+                throw new RuntimeException('This prescription isn\'t approved, so an order can\'t be made from it.');
+            }
+
+            if ($requireOpenRequest && ! $prescription->isReadyForFranchiseOrder((int) $franchiseId)) {
+                throw new RuntimeException('This request has already been answered or moved - refresh the prescriptions list.');
+            }
+
             $order = Order::create([
                 'user_id' => $user->id,
+                'created_by' => $createdBy?->id,
                 'franchise_id' => null,
                 'address_id' => $addressId,
                 'fulfillment_type' => $fulfillmentType,
@@ -202,8 +221,9 @@ class CheckoutService
                 'requires_prescription' => true,
             ]);
 
-            $subtotal = 0;
-            $tax = 0;
+            $subtotal = 0.0;
+            $discount = 0.0;
+            $tax = 0.0;
 
             foreach ($items as $item) {
                 $product = Product::findOrFail($item['product_id']);
@@ -213,30 +233,39 @@ class CheckoutService
                     throw new RuntimeException("No price configured for product #{$product->id}.");
                 }
 
-                $lineSubtotal = $price->selling_price * $item['quantity'];
-                $lineTax = round((float) ($lineSubtotal * $price->tax_percentage / 100), 2);
+                $line = LinePricing::price(
+                    (float) $price->selling_price,
+                    $item['quantity'],
+                    (float) $price->tax_percentage,
+                    $item['discount_type'],
+                    $item['discount_value'],
+                    $product->name,
+                );
 
                 OrderItem::create([
                     'order_id' => $order->id,
                     'product_id' => $product->id,
                     'quantity' => $item['quantity'],
                     'unit_price' => $price->selling_price,
+                    'discount_percentage' => $line['discount_percentage'],
+                    'discount_amount' => $line['discount'],
                     'tax_percentage' => $price->tax_percentage,
-                    'total_price' => $lineSubtotal + $lineTax,
+                    'total_price' => $line['total'],
                 ]);
 
-                $subtotal += $lineSubtotal;
-                $tax += $lineTax;
+                $subtotal += $line['gross'];
+                $discount += $line['discount'];
+                $tax += $line['tax'];
             }
 
             $order->update([
                 'subtotal_amount' => $subtotal,
-                'discount_amount' => 0,
+                'discount_amount' => $discount,
                 'tax_amount' => $tax,
-                'total_amount' => $subtotal + $tax,
+                'total_amount' => $subtotal - $discount + $tax,
             ]);
 
-            $prescription->update(['order_id' => $order->id]);
+            $prescription->markOrdered($order);
 
             // Always confirms immediately - see the method doc above for
             // why PAYMENT_ENABLED doesn't apply to this flow at all.

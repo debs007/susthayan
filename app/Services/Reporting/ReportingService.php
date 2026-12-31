@@ -40,6 +40,7 @@ class ReportingService
                 'franchise' => $order->franchise?->name ?? 'N/A',
                 'channel' => $order->fulfillment_type->value,
                 'subtotal' => (string) $order->subtotal_amount,
+                'discount' => (string) $order->discount_amount,
                 'tax' => (string) $order->tax_amount,
                 'total' => (string) $order->total_amount,
             ]);

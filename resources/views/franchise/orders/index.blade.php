@@ -94,16 +94,12 @@
                                 <form method="POST" action="{{ route('franchise.orders.status', $order) }}" class="flex items-center gap-2">
                                     @csrf
                                     @method('PATCH')
-                                    <select name="status" class="rounded-lg border border-border px-2 py-1.5 text-xs focus:border-primary-500 focus:outline-none">
-                                        @foreach ($nextStatuses[$order->id] as $next)
-                                            <option value="{{ $next }}">Mark {{ str_replace('_', ' ', $next) }}</option>
-                                        @endforeach
-                                    </select>
+                                    <x-portal.status-options :options="$nextStatuses[$order->id]" :suggested="$suggestedStatuses[$order->id]" />
                                     <button type="submit" class="rounded-lg bg-primary-500 px-3 py-1.5 text-xs font-medium text-white hover:bg-primary-600">Go</button>
                                 </form>
                             @endif
 
-                            @if ($order->status->value === 'ready_for_dispatch' && $order->fulfillment_type->value === 'delivery' && $order->deliveryAssignments->isEmpty())
+                            @if ($order->status->value === 'ready_for_dispatch' && $order->fulfillment_type->value === 'delivery' && $order->deliveryAssignments->every(fn ($a) => $a->status === \App\Enums\DeliveryAssignmentStatus::Failed))
                                 <form method="POST" action="{{ route('franchise.orders.assign-delivery', $order) }}" class="mt-2 flex items-center gap-2">
                                     @csrf
                                     <select name="delivery_agent_id" class="rounded-lg border border-border px-2 py-1.5 text-xs focus:border-primary-500 focus:outline-none" required>

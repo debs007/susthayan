@@ -9,7 +9,7 @@ use App\Models\DeliveryAssignment;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\Inventory\StockService;
-use App\Services\Orders\OrderFulfillmentService;
+use App\Services\Orders\OrderStatusService;
 use App\Support\DateRange;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -21,7 +21,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class OrderController extends Controller
 {
     public function __construct(
-        private readonly OrderFulfillmentService $fulfillment,
+        private readonly OrderStatusService $statuses,
         private readonly StockService $stock,
     ) {}
 
@@ -41,10 +41,13 @@ class OrderController extends Controller
             ->get(['id', 'name']);
 
         $nextStatuses = $orders->mapWithKeys(fn (Order $order) => [
-            $order->id => $this->fulfillment->validNextStatuses($order),
+            $order->id => $this->statuses->franchiseOptions($order),
+        ]);
+        $suggestedStatuses = $orders->mapWithKeys(fn (Order $order) => [
+            $order->id => $this->statuses->suggestedNext($order),
         ]);
 
-        return view('franchise.orders.index', compact('orders', 'deliveryAgents', 'nextStatuses'));
+        return view('franchise.orders.index', compact('orders', 'deliveryAgents', 'nextStatuses', 'suggestedStatuses'));
     }
 
     /** CSV of this store's orders, with the list's filters applied - opens directly in Excel. */
@@ -128,20 +131,29 @@ class OrderController extends Controller
             ->whereHas('roles', fn ($q) => $q->where('name', 'Delivery Agent'))
             ->get(['id', 'name']);
 
-        $nextStatuses = $this->fulfillment->validNextStatuses($order);
+        $nextStatuses = $this->statuses->franchiseOptions($order);
+        $suggestedStatus = $this->statuses->suggestedNext($order);
 
-        return view('franchise.orders.show', compact('order', 'deliveryAgents', 'nextStatuses'));
+        return view('franchise.orders.show', compact('order', 'deliveryAgents', 'nextStatuses', 'suggestedStatus'));
     }
 
     public function updateStatus(UpdateOrderStatusRequest $request, Order $order): RedirectResponse
     {
+        // Any status to any other, except that unpaid, cancelled and
+        // refunded orders (and counter sales) are the admin's to change.
+        if (! in_array($request->validated('status'), $this->statuses->franchiseOptions($order), true)) {
+            return back()->withErrors(['status' => $order->status->value === $request->validated('status')
+                ? 'The order already has that status.'
+                : 'Only the admin can change the status of this order.']);
+        }
+
         try {
-            $this->fulfillment->transition($order, $request->validated('status'));
+            $message = $this->statuses->change($order, $request->validated('status'));
         } catch (RuntimeException $e) {
             return back()->withErrors(['status' => $e->getMessage()]);
         }
 
-        return redirect()->route('franchise.orders.index')->with('success', "Order #{$order->id} updated.");
+        return back()->with('success', $message);
     }
 
     public function assignDelivery(AssignDeliveryRequest $request, Order $order): RedirectResponse

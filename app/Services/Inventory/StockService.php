@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\DB;
  * (holds stock without picking a batch yet) -> deductFefo() at actual
  * fulfillment (picks batches for real and creates the OrderItemBatch
  * trail) -> release() if a reserved order is cancelled/refunded before
- * fulfillment.
+ * fulfillment, or returnForOrder() if it's called back after.
  *
  * What stock means depends on the store's type (Franchise::TYPE_*):
  *  - standard:    all of the above, strictly - a shortfall at dispatch
@@ -177,6 +177,36 @@ class StockService
             foreach ($order->items as $item) {
                 $this->deductFefo($order->franchise_id, $item);
             }
+        });
+    }
+
+    /**
+     * Undoes fulfillOrder(): puts every unit back into the exact batch it
+     * was taken from and clears the trail, for an order moved back from
+     * shipped or cancelled after it left. Only returns what was really
+     * deducted - nothing for a super franchise, or for the part of a head
+     * office order that shipped without stock.
+     *
+     * @return int units put back
+     */
+    public function returnForOrder(Order $order): int
+    {
+        return DB::transaction(function () use ($order) {
+            $returned = 0;
+
+            foreach ($order->items as $item) {
+                foreach ($item->batches()->lockForUpdate()->get() as $taken) {
+                    Inventory::whereKey($taken->inventory_id)->lockForUpdate()->first()?->increment('quantity', $taken->quantity);
+                    $returned += $taken->quantity;
+                    $taken->delete();
+                }
+
+                if ($item->inventory_id !== null) {
+                    $item->update(['inventory_id' => null]);
+                }
+            }
+
+            return $returned;
         });
     }
 

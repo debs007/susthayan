@@ -73,12 +73,17 @@
         </div>
     @endif
 
+    {{-- Only when some medicine was discounted - a coupon on the whole order shows in the totals. --}}
+    @php $hasLineDiscount = $order->items->contains(fn ($item) => (float) $item->discount_amount > 0); @endphp
     <table class="items-table">
         <thead>
             <tr>
-                <th style="width: 46%;">Item</th>
-                <th class="text-right" style="width: 12%;">Qty</th>
+                <th style="width: {{ $hasLineDiscount ? 34 : 46 }}%;">Item</th>
+                <th class="text-right" style="width: {{ $hasLineDiscount ? 8 : 12 }}%;">Qty</th>
                 <th class="text-right" style="width: 14%;">Unit Price</th>
+                @if ($hasLineDiscount)
+                    <th class="text-right" style="width: 16%;">Discount</th>
+                @endif
                 <th class="text-right" style="width: 10%;">GST %</th>
                 <th class="text-right" style="width: 18%;">Amount</th>
             </tr>
@@ -89,6 +94,15 @@
                     <td>{{ $item->product->name }}</td>
                     <td class="text-right">{{ $item->quantity }}</td>
                     <td class="text-right">₹{{ number_format($item->unit_price, 2) }}</td>
+                    @if ($hasLineDiscount)
+                        <td class="text-right">
+                            @if ((float) $item->discount_amount > 0)
+                                -₹{{ number_format($item->discount_amount, 2) }}@if ($item->discount_percentage !== null)<br><span class="muted">{{ rtrim(rtrim(number_format($item->discount_percentage, 2), '0'), '.') }}%</span>@endif
+                            @else
+                                -
+                            @endif
+                        </td>
+                    @endif
                     <td class="text-right">{{ $item->tax_percentage }}%</td>
                     <td class="text-right">₹{{ number_format($item->total_price, 2) }}</td>
                 </tr>

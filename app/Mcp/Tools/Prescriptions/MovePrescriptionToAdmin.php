@@ -11,7 +11,7 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Attributes\Description;
 
-#[Description('Takes a prescription away from the franchise it was routed to and puts it in the admin\'s own queue.')]
+#[Description('Takes a prescription away from the franchise it was routed to and puts it in the admin\'s own queue. Only while it is still waiting for an order.')]
 class MovePrescriptionToAdmin extends AdminTool
 {
     protected bool $writes = true;

@@ -11,11 +11,12 @@ use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 /**
- * The single place an order's status is allowed to move - originally lived
- * directly in Api\Franchise\OrderFulfillmentController, pulled out once
- * Delivery Agent actions (picked-up -> out_for_delivery, delivered ->
- * delivered) needed to drive the exact same transitions, FEFO deduction,
- * and invoice generation rather than a second copy of that logic.
+ * Moves an order forward one step at a time, as reported by the staff app
+ * and the delivery agent's app - each step is only valid from the one
+ * before it, so a stale phone screen can't skip or undo anything.
+ *
+ * Changing the status by hand in the portals (any status to any other) is
+ * OrderStatusService.
  */
 class OrderFulfillmentService
 {
@@ -32,15 +33,6 @@ class OrderFulfillmentService
         private readonly StockService $stock,
         private readonly InvoiceService $invoices,
     ) {}
-
-    /** What this order's status could validly move to next - lets the UI only ever offer transitions that would actually succeed. */
-    public function validNextStatuses(Order $order): array
-    {
-        return array_keys(array_filter(
-            self::ALLOWED_FROM,
-            fn (array $from) => in_array($order->status->value, $from, true)
-        ));
-    }
 
     /**
      * @throws RuntimeException if the transition isn't valid from the order's current status

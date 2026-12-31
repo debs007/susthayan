@@ -48,8 +48,11 @@ class PortalLayoutComposer
                 'head_office_pos' => PurchaseOrder::where('status', PurchaseOrderStatus::PendingApproval)
                     ->whereHas('franchise', fn ($q) => $q->where('type', \App\Models\Franchise::TYPE_HEAD_OFFICE))
                     ->count(),
-                // The admin's own queue: unrouted prescriptions still to review or turn into an order.
-                'prescriptions' => Prescription::handledByAdmin()->needsAction()->count(),
+                // Everything still to review or turn into an order - the
+                // admin's own queue plus what's waiting at a franchise, so a
+                // customer's request (first or repeat) always shows here
+                // whoever it was routed to. Same as the page's two tabs added up.
+                'prescriptions' => Prescription::needsAction()->count(),
                 'support' => SupportQuery::where('status', 'open')->count(),
             ];
         }
@@ -67,7 +70,7 @@ class PortalLayoutComposer
                 ->count(),
             // Routed to this store (or attached to its orders) and still
             // needing a review or an order made from it.
-            'prescriptions' => Prescription::handledByFranchise($user->franchise_id)->needsAction()->count(),
+            'prescriptions' => Prescription::handledByFranchise($user->franchise_id)->needsAction((int) $user->franchise_id)->count(),
         ];
     }
 }

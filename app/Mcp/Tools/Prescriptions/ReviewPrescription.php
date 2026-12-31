@@ -51,7 +51,7 @@ class ReviewPrescription extends AdminTool
             'prescription_id' => $prescription->id,
             'status' => $prescription->verification_status,
             'medicines' => $prescription->medicines()->pluck('medicine_name'),
-            'next' => $prescription->verification_status === 'approved' ? 'Create the order in the portal: '.route('admin.prescriptions.create-order', $prescription).' - or with create_delivery_order.' : null,
+            'next' => $prescription->verification_status === 'approved' ? 'Create the order in the portal: '.route('admin.prescriptions.create-order', $prescription).' (can be done as many times as needed) - or with create_delivery_order.' : null,
             'file_url' => route('admin.prescriptions.show', $prescription),
         ]);
     }

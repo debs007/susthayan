@@ -5,7 +5,7 @@
         <x-portal.page-header
             title="Prescriptions"
             highlight="Prescriptions"
-            subtitle="When a customer requests an order from a prescription, it goes to the franchise serving their delivery pincode - or to you when no franchise does."
+            subtitle="When a customer requests an order from a prescription, it goes to the franchise serving their delivery pincode - or to you when no franchise does. You can create an order from any approved prescription, as many times as you need."
         />
 
         @if (session('success'))
@@ -75,16 +75,16 @@
         </form>
 
         @if ($tab === 'admin')
-            <p class="mb-3 text-xs text-ink-muted">Yours to review and fulfil from head office stock: no franchise serves the customer's pincode, the customer hasn't asked for an order yet, or you moved it here.</p>
+            <p class="mb-3 text-xs text-ink-muted">Yours to review and fulfil from head office stock: no franchise serves the customer's pincode, the customer hasn't asked for an order yet, or you moved it here. New requests are on top.</p>
         @else
-            <p class="mb-3 text-xs text-ink-muted">Being handled by franchises. Any without an order yet can be moved to admin.</p>
+            <p class="mb-3 text-xs text-ink-muted">Being handled by franchises. Any still waiting for an order can be moved to admin - or create the order yourself, fulfilled from head office.</p>
         @endif
 
         <x-portal.prescription-list
             :prescriptions="$prescriptions"
             portal="admin"
             :can-verify="$isSuperAdmin && $tab === 'admin'"
-            :can-create-order="$isSuperAdmin && $tab === 'admin'"
+            :can-create-order="$isSuperAdmin"
             :can-move-to-admin="$isSuperAdmin && $tab === 'franchise'"
             :show-franchise="$tab === 'franchise'"
         >

@@ -7,8 +7,10 @@ use App\Models\Prescription;
 use App\Models\Product;
 use App\Services\Inventory\StockService;
 use App\Services\Orders\CheckoutService;
+use App\Services\Orders\LinePricing;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\Title;
 use Livewire\Component;
 use RuntimeException;
 
@@ -16,16 +18,19 @@ use RuntimeException;
  * Turns an approved prescription into a confirmed order. Used from both
  * portals, and who is making it decides where it's fulfilled from:
  *
- *  - Admin:      prescriptions in the admin's own queue; fulfilled from
- *                head office stock.
- *  - Franchise:  prescriptions routed to that franchise; fulfilled from
- *                its own stock.
+ *  - Admin:      any approved prescription, as many times as needed,
+ *                whether or not the customer asked for an order; fulfilled
+ *                from head office stock.
+ *  - Franchise:  prescriptions routed to that franchise, one order per
+ *                customer request; fulfilled from its own stock.
  *
  * Stock is shown for every matched line. A standard franchise can only
  * order what it has (shortfalls block the order); the head office and
- * super franchises see shortages but can always place the order.
+ * super franchises see shortages but can always place the order. Each
+ * medicine can be given its own discount.
  */
 #[Layout('components.layouts.app')]
+#[Title('Create order')]
 class CreateOrderFromPrescription extends Component
 {
     #[Locked]
@@ -43,8 +48,10 @@ class CreateOrderFromPrescription extends Component
      * read-only reference), product_search (what's typed into that
      * line's search box), product_id/product_name (once matched -
      * product_id null means not yet matched), available (stock at the
-     * fulfilling store once matched), quantity, results (the current
-     * search's matches for that line only).
+     * fulfilling store once matched), price/tax (the catalogue price it
+     * will be billed at), quantity, discount_type/discount_value (an
+     * optional discount on that medicine), results (the current search's
+     * matches for that line only).
      */
     public array $lines = [];
 
@@ -66,18 +73,15 @@ class CreateOrderFromPrescription extends Component
     public function mount(Prescription $prescription): void
     {
         abort_unless($prescription->verification_status === 'approved', 404, 'This prescription has not been approved.');
-        abort_if($prescription->order_id !== null, 404, 'An order has already been created from this prescription.');
 
         $user = auth('web')->user();
         $this->isAdmin = $user->hasAnyRole(['Super Admin', 'Accountant']);
 
         if ($this->isAdmin) {
-            // The admin works its own queue; a franchise's prescription
-            // has to be moved to the admin first.
-            abort_unless($prescription->franchise_id === null, 403, 'This prescription is with a franchise - move it to admin first.');
             $this->fulfillerId = Franchise::headOfficeId();
         } else {
             abort_unless((int) $prescription->franchise_id === (int) $user->franchise_id, 403, 'This prescription is not routed to your store.');
+            abort_unless($prescription->order_request_pending, 404, 'The customer isn\'t waiting for an order from this prescription.');
             $this->fulfillerId = (int) $user->franchise_id;
         }
 
@@ -108,7 +112,11 @@ class CreateOrderFromPrescription extends Component
             'product_id' => null,
             'product_name' => null,
             'available' => null,
+            'price' => null,
+            'tax' => null,
             'quantity' => 1,
+            'discount_type' => 'percent',
+            'discount_value' => '',
             'results' => [],
         ];
     }
@@ -122,6 +130,12 @@ class CreateOrderFromPrescription extends Component
     public function addLine(): void
     {
         $this->lines[] = $this->emptyLine('');
+    }
+
+    /** A quantity or discount was corrected - the last attempt's error no longer applies. */
+    public function updatedLines(): void
+    {
+        $this->errorMessage = null;
     }
 
     public function removeLine(int $index): void
@@ -170,6 +184,9 @@ class CreateOrderFromPrescription extends Component
         $this->lines[$index]['product_id'] = $product->id;
         $this->lines[$index]['product_name'] = $product->name;
         $this->lines[$index]['available'] = $available;
+        $price = $product->priceFor(null);
+        $this->lines[$index]['price'] = $price ? (float) $price->selling_price : null;
+        $this->lines[$index]['tax'] = $price ? (float) $price->tax_percentage : null;
         $this->lines[$index]['product_search'] = '';
         $this->lines[$index]['results'] = [];
 
@@ -183,6 +200,33 @@ class CreateOrderFromPrescription extends Component
         $this->lines[$index]['product_id'] = null;
         $this->lines[$index]['product_name'] = null;
         $this->lines[$index]['available'] = null;
+        $this->lines[$index]['price'] = null;
+        $this->lines[$index]['tax'] = null;
+        // A discount is for that medicine, not for whatever replaces it.
+        $this->lines[$index]['discount_value'] = '';
+    }
+
+    /**
+     * What each line comes to, for display. The order itself is priced
+     * again from the catalogue when it's placed.
+     *
+     * @return array<int, ?array{gross: float, discount: float, tax: float, total: float, error: ?string}>
+     */
+    private function pricedLines(): array
+    {
+        return array_map(function (array $line) {
+            if (! $line['product_id'] || $line['price'] === null) {
+                return null;
+            }
+
+            $args = [(float) $line['price'], max(1, (int) $line['quantity']), (float) $line['tax']];
+
+            try {
+                return LinePricing::price(...$args, discountType: $line['discount_type'], discountValue: $line['discount_value'], name: $line['product_name']) + ['error' => null];
+            } catch (RuntimeException $e) {
+                return LinePricing::price(...$args) + ['error' => $e->getMessage()];
+            }
+        }, $this->lines);
     }
 
     public function submit(CheckoutService $checkout, StockService $stock): void
@@ -196,25 +240,24 @@ class CreateOrderFromPrescription extends Component
             return;
         }
 
-        // Same product on two lines counts once against stock.
-        $items = $matched
-            ->groupBy('product_id')
-            ->map(fn ($group, $productId) => [
-                'product_id' => (int) $productId,
-                'quantity' => $group->sum(fn ($l) => max(1, (int) $l['quantity'])),
-            ])
-            ->values()
-            ->all();
+        $items = $matched->map(fn ($l) => [
+            'product_id' => (int) $l['product_id'],
+            'quantity' => max(1, (int) $l['quantity']),
+            'discount_type' => $l['discount_type'],
+            'discount_value' => $l['discount_value'],
+        ])->values()->all();
 
         // A standard franchise can only order what's on its shelves -
         // re-checked here against live stock, not the figure shown when
         // the line was matched.
         if ($stock->isStockLimited($this->fulfillerId)) {
-            $short = collect($items)->map(function ($item) use ($stock) {
-                $available = $stock->available($this->fulfillerId, $item['product_id']);
+            // Same product on two lines counts once against stock.
+            $short = collect($items)->groupBy('product_id')->map(function ($group, $productId) use ($stock) {
+                $available = $stock->available($this->fulfillerId, (int) $productId);
+                $needed = $group->sum('quantity');
 
-                return $available < $item['quantity']
-                    ? (Product::whereKey($item['product_id'])->value('name') ?? "#{$item['product_id']}")." (have {$available}, need {$item['quantity']})"
+                return $available < $needed
+                    ? (Product::whereKey($productId)->value('name') ?? "#{$productId}")." (have {$available}, need {$needed})"
                     : null;
             })->filter();
 
@@ -263,6 +306,8 @@ class CreateOrderFromPrescription extends Component
                 fulfillmentType: $this->fulfillmentType,
                 addressId: $addressId,
                 franchiseId: $this->fulfillerId,
+                createdBy: auth('web')->user(),
+                requireOpenRequest: ! $this->isAdmin,
             );
         } catch (RuntimeException $e) {
             $this->errorMessage = $e->getMessage();
@@ -274,13 +319,26 @@ class CreateOrderFromPrescription extends Component
 
     public function render()
     {
-        $prescription = Prescription::with(['user.addresses', 'address'])->findOrFail($this->prescriptionId);
+        $prescription = Prescription::with([
+            'user.addresses',
+            'address',
+            'franchise:id,name',
+            'orders' => fn ($q) => $q->when(! $this->isAdmin, fn ($o) => $o->where('franchise_id', $this->fulfillerId))->latest('id'),
+        ])->findOrFail($this->prescriptionId);
         $fulfiller = Franchise::find($this->fulfillerId);
+        $priced = $this->pricedLines();
 
         return view('livewire.admin.create-order-from-prescription', [
             'prescription' => $prescription,
             'fulfiller' => $fulfiller,
             'stockLimited' => $this->isStockLimited(),
+            'priced' => $priced,
+            'totals' => collect($priced)->filter()->pipe(fn ($lines) => [
+                'gross' => $lines->sum('gross'),
+                'discount' => $lines->sum('discount'),
+                'tax' => $lines->sum('tax'),
+                'total' => $lines->sum('total'),
+            ]),
             'backRoute' => $this->isAdmin ? 'admin.prescriptions.index' : 'franchise.prescriptions.index',
         ]);
     }

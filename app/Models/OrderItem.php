@@ -13,11 +13,13 @@ class OrderItem extends Model
 
     protected $fillable = [
         'order_id', 'product_id', 'inventory_id', 'quantity', 'reserved_quantity',
-        'unit_price', 'tax_percentage', 'total_price',
+        'unit_price', 'discount_percentage', 'discount_amount', 'tax_percentage', 'total_price',
     ];
 
     protected $casts = [
         'unit_price' => 'decimal:2',
+        'discount_percentage' => 'decimal:2',
+        'discount_amount' => 'decimal:2',
         'tax_percentage' => 'decimal:2',
         'total_price' => 'decimal:2',
     ];

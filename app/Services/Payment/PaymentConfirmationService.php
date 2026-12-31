@@ -8,6 +8,7 @@ use App\Events\NewOrderPlaced;
 use App\Events\OrderStatusUpdated;
 use App\Models\CustomerPayment;
 use App\Models\Order;
+use App\Models\WalletTransaction;
 use App\Services\Orders\FranchiseAssignmentService;
 use App\Services\Wallet\WalletService;
 use Illuminate\Support\Facades\DB;
@@ -65,8 +66,9 @@ class PaymentConfirmationService
             // A wallet top-up is a real Order under the hood (same reason
             // lab test bookings and appointments are too) - this is the
             // one extra step specific to that order_type: the payment
-            // succeeding is what actually credits the balance.
-            if ($order->order_type === 'wallet_topup') {
+            // succeeding is what actually credits the balance. Once only:
+            // an order can be confirmed again after being moved back.
+            if ($order->order_type === 'wallet_topup' && ! WalletTransaction::where('order_id', $order->id)->where('type', 'credit')->exists()) {
                 $this->wallet->credit($order->user, (float) $order->total_amount, 'Wallet top-up', $order);
             }
 

@@ -2,7 +2,7 @@
     <x-portal.page-header
         title="Prescriptions"
         highlight="Prescriptions"
-        subtitle="Sent here because the customer's delivery pincode is one your store serves. Review them, then create the order from what you have in stock."
+        subtitle="Sent here because the customer's delivery pincode is one your store serves. Review them, then create the order from what you have in stock. When a customer asks again for the same prescription, it comes back here."
     />
 
     @if (session('success'))

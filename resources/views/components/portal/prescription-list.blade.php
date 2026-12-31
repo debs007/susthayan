@@ -21,12 +21,16 @@
         @php
             $isPdf = str_ends_with(strtolower($prescription->file_path), '.pdf');
             $fileUrl = route($fileRoute, $prescription);
-            $routedHere = $portal === 'admin'
-                ? $prescription->franchise_id === null
-                : (int) $prescription->franchise_id === $userFranchiseId;
-            $orderReady = $canCreateOrder && $routedHere && $prescription->isReadyForOrder();
+            // The admin can order from any approved prescription, any number of
+            // times. A franchise makes one order per customer request to it.
+            $routedHere = $portal === 'admin' || (int) $prescription->franchise_id === $userFranchiseId;
+            $orderReady = $canCreateOrder && ($portal === 'admin'
+                ? $prescription->isReadyForAdminOrder()
+                : $prescription->isReadyForFranchiseOrder($userFranchiseId));
             $needsReview = $prescription->verification_status === 'pending';
-            $awaitingOrder = $prescription->verification_status === 'approved' && ! $prescription->order_id && $prescription->order_requested_at;
+            $isRequested = $prescription->order_request_pending && $routedHere;
+            $awaitingOrder = $prescription->verification_status === 'approved' && $isRequested;
+            $isRepeat = $prescription->order_request_count > 1 || $prescription->orders->isNotEmpty();
         @endphp
         <div
             x-data="{ mode: null }"
@@ -57,22 +61,34 @@
                                 @if ($prescription->franchise->isSuper())
                                     <span class="badge badge-lime">Super</span>
                                 @endif
-                            @elseif ($prescription->order?->franchise_id)
+                            @elseif ($prescription->order_id)
                                 <span class="badge badge-sage">Via order #{{ $prescription->order_id }}</span>
                             @endif
                         @endif
                     </div>
                     <p class="mt-0.5 text-xs text-ink-muted">Uploaded {{ $prescription->created_at->format('d M Y, h:i A') }}</p>
 
-                    @if ($prescription->order_requested_at)
+                    @if ($isRequested)
                         <p class="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
-                            <span class="badge badge-emerald badge-dot">Order requested {{ $prescription->order_requested_at->diffForHumans() }}</span>
+                            <span class="badge {{ $isRepeat ? 'badge-lime' : 'badge-emerald' }} badge-dot">{{ $isRepeat ? 'Order requested again' : 'Order requested' }} {{ $prescription->order_requested_at?->diffForHumans() }}</span>
                             @if ($prescription->address)
                                 <span class="text-ink-muted">Deliver to {{ $prescription->address->line1 }}, {{ $prescription->address->city }} <span class="font-semibold text-ink">{{ $prescription->address->pincode }}</span></span>
                             @endif
                         </p>
-                    @elseif (! $prescription->order_id)
+                    @elseif (! $prescription->order_requested_at && $prescription->orders->isEmpty())
                         <p class="mt-1.5 text-xs text-ink-muted">The customer hasn't asked for an order from it yet.</p>
+                    @endif
+
+                    @if ($prescription->orders->isNotEmpty())
+                        <p class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted">
+                            {{ $prescription->orders->count() }} {{ Str::plural('order', $prescription->orders->count()) }} from it:
+                            @foreach ($prescription->orders->take(5) as $made)
+                                <a href="{{ route($portal === 'admin' ? 'admin.orders.show' : 'franchise.orders.show', $made->id) }}" class="font-semibold text-primary-700 hover:underline" title="{{ $made->created_at?->format('d M Y') }} - {{ str_replace('_', ' ', $made->status->value) }}">#{{ $made->id }}</a>
+                            @endforeach
+                            @if ($prescription->orders->count() > 5)
+                                <span>and {{ $prescription->orders->count() - 5 }} earlier</span>
+                            @endif
+                        </p>
                     @endif
 
                     @if ($prescription->verification_status === 'rejected' && $prescription->rejection_reason)
@@ -88,19 +104,16 @@
 
                 {{-- Actions --}}
                 <div class="flex flex-wrap items-center justify-end gap-2">
-                    @if ($prescription->order_id)
-                        <a href="{{ route($portal === 'admin' ? 'admin.orders.show' : 'franchise.orders.show', $prescription->order_id) }}" class="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-primary-700">Order #{{ $prescription->order_id }} &rarr;</a>
-                    @endif
                     @if ($canVerify && $needsReview)
                         <button type="button" @click="mode = mode === 'approve' ? null : 'approve'" class="rounded-lg bg-primary-500 px-3 py-1.5 text-xs font-medium text-white">Approve</button>
                         <button type="button" @click="mode = mode === 'reject' ? null : 'reject'" class="rounded-lg border border-danger-500/30 px-3 py-1.5 text-xs font-medium text-danger-600 hover:bg-danger-50">Reject</button>
                     @endif
                     @if ($orderReady)
-                        <a href="{{ route($portal.'.prescriptions.create-order', $prescription) }}" class="rounded-lg bg-primary-500 px-3 py-1.5 text-xs font-medium text-white">Create order &rarr;</a>
-                    @elseif ($canCreateOrder && $routedHere && $needsReview && $prescription->order_requested_at)
+                        <a href="{{ route($portal.'.prescriptions.create-order', $prescription) }}" class="rounded-lg {{ $awaitingOrder || $prescription->orders->isEmpty() ? 'bg-primary-500 text-white' : 'border border-primary-500 text-primary-700' }} px-3 py-1.5 text-xs font-medium">{{ $prescription->orders->isEmpty() ? 'Create order' : 'Create another order' }} &rarr;</a>
+                    @elseif ($canCreateOrder && $needsReview && $isRequested && ($canVerify || $portal === 'franchise'))
                         <span class="text-[11px] text-ink-muted">Approve it to create the order</span>
                     @endif
-                    @if ($canMoveToAdmin && $prescription->franchise_id !== null && ! $prescription->order_id)
+                    @if ($canMoveToAdmin && $prescription->franchise_id !== null && ($prescription->order_request_pending || ! $prescription->order_id))
                         <form method="POST" action="{{ route('admin.prescriptions.move-to-admin', $prescription) }}" onsubmit="return confirm('Move this prescription from {{ addslashes($prescription->franchise?->name ?? 'the franchise') }} to admin?')">
                             @csrf
                             <button type="submit" class="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-ink">Move to admin</button>

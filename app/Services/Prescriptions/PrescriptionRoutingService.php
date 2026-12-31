@@ -20,8 +20,13 @@ use RuntimeException;
  * handler reviews it and creates the order; the customer then sees it
  * with their other orders.
  *
+ * The same prescription can be requested again after an order was made,
+ * as many times as the customer likes - each time it's routed afresh by
+ * the address they pick. Asking again while a request is still open just
+ * changes where it goes.
+ *
  * Move to admin: the admin can take back any franchise-routed
- * prescription that doesn't have an order yet.
+ * prescription that's still waiting for an order.
  */
 class PrescriptionRoutingService
 {
@@ -40,10 +45,6 @@ class PrescriptionRoutingService
             throw new RuntimeException('This prescription was rejected - please upload a new one.');
         }
 
-        if ($prescription->order_id !== null) {
-            throw new RuntimeException("An order (#{$prescription->order_id}) has already been made from this prescription.");
-        }
-
         $address = Address::where('user_id', $customer->id)->find($addressId);
 
         if (! $address) {
@@ -52,20 +53,26 @@ class PrescriptionRoutingService
 
         $franchise = $this->assignment->franchiseForPincode($address->pincode);
 
-        $prescription->update([
-            'address_id' => $address->id,
-            'franchise_id' => $franchise?->id,
-            'order_requested_at' => now(),
-        ]);
+        return DB::transaction(function () use ($prescription, $address, $franchise) {
+            $prescription = Prescription::whereKey($prescription->id)->lockForUpdate()->firstOrFail();
 
-        return $prescription->fresh(['address', 'franchise']);
+            $prescription->update([
+                'address_id' => $address->id,
+                'franchise_id' => $franchise?->id,
+                'order_requested_at' => now(),
+                'order_request_count' => $prescription->order_request_count + ($prescription->order_request_pending ? 0 : 1),
+                'order_request_pending' => true,
+            ]);
+
+            return $prescription->fresh(['address', 'franchise', 'orders']);
+        });
     }
 
     /** Admin takes a franchise-routed prescription into its own queue. */
     public function moveToAdmin(Prescription $prescription): Prescription
     {
-        if ($prescription->order_id !== null) {
-            throw new RuntimeException('An order has already been made from this prescription - move the order instead.');
+        if ($prescription->order_id !== null && ! $prescription->order_request_pending) {
+            throw new RuntimeException('Nothing is waiting on the franchise for this prescription. You can create an order from it yourself, or move the existing order from its own page.');
         }
 
         $prescription->update(['franchise_id' => null]);
@@ -88,6 +95,8 @@ class PrescriptionRoutingService
                 'verified_by' => $reviewer->id,
                 'verified_at' => now(),
                 'rejection_reason' => $status === 'rejected' ? $rejectionReason : null,
+                // The customer is told to upload a new one, so nothing is waiting any more.
+                ...($status === 'rejected' ? ['order_request_pending' => false] : []),
             ]);
 
             // Replaces rather than appends, so re-approving with a

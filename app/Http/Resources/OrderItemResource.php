@@ -16,6 +16,9 @@ class OrderItemResource extends JsonResource
             'product_name' => $this->whenLoaded('product', fn () => $this->product->name),
             'quantity' => $this->quantity,
             'unit_price' => (string) $this->unit_price,
+            // Off the whole line, before tax. total_price is already net of it.
+            'discount_percentage' => $this->discount_percentage !== null ? (string) $this->discount_percentage : null,
+            'discount_amount' => (string) ($this->discount_amount ?? '0.00'),
             'tax_percentage' => (string) $this->tax_percentage,
             'total_price' => (string) $this->total_price,
             // Set only by OrderFulfillmentController@index (the
